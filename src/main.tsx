@@ -1,9 +1,10 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, NavLink, Route, Routes } from 'react-router-dom'
 import { brand, identityRepository, identitySchema, type Identity } from './identity'
-import { Management } from './Management'
-import { Agenda } from './Agenda'
+const Management=lazy(()=>import('./Management').then(m=>({default:m.Management})))
+const Agenda=lazy(()=>import('./Agenda').then(m=>({default:m.Agenda})))
+const Commerce=lazy(()=>import('./Commerce'))
 import './style.css'
 
 const empty: Identity = { name: '', owner: '', segment: '', contact: '', theme: 'light' }
@@ -61,12 +62,12 @@ function App() {
       <strong>{identity.name || 'Seu estabelecimento'}</strong>
       <nav aria-label="Navegação principal">
         <NavLink to="/" end>Visão geral</NavLink>
-        <NavLink to="/clientes">Clientes</NavLink><NavLink to="/servicos">Serviços</NavLink><NavLink to="/financeiro">Financeiro</NavLink><NavLink to="/agenda">Agenda</NavLink><NavLink to="/configuracoes">Configurações</NavLink>
+        <NavLink to="/clientes">Clientes</NavLink><NavLink to="/servicos">Serviços</NavLink><NavLink to="/financeiro">Financeiro</NavLink><NavLink to="/estoque">Estoque</NavLink><NavLink to="/vendas">Vendas</NavLink><NavLink to="/agenda">Agenda</NavLink><NavLink to="/configuracoes">Configurações</NavLink>
       </nav>
     </aside>
     <main>
       {!online && <p role="status">Offline · alterações ficam neste dispositivo.</p>}
-      <Routes><Route path="/financeiro" element={<Management key="finance" kind="finance" />} /><Route path="/servicos" element={<Management key="service" kind="service" />} /><Route path="/clientes" element={<Management key="client" kind="client" />} /><Route path="/agenda" element={<Agenda />} />
+      <Suspense fallback={<p role="status">Carregando módulo…</p>}><Routes><Route path="/estoque" element={<Commerce key="stock" selling={false}/>}/><Route path="/vendas" element={<Commerce key="sales" selling/>}/><Route path="/financeiro" element={<Management key="finance" kind="finance" />} /><Route path="/servicos" element={<Management key="service" kind="service" />} /><Route path="/clientes" element={<Management key="client" kind="client" />} /><Route path="/agenda" element={<Agenda />} />
         <Route path="/" element={<>
           <h1>{identity.name || 'Visão geral'}</h1>
           <section><h2>Seu estabelecimento</h2>
@@ -94,7 +95,7 @@ function App() {
             </form>
           </section>
         </>} />
-      </Routes>
+      </Routes></Suspense>
       <p role="status">{status}</p>
     </main>
   </div>

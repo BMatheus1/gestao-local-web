@@ -1,3 +1,4 @@
+import type { Item, Sale, StockMove } from './inventory'
 import Dexie, { type Table } from 'dexie'
 import { audit, statuses, type Bill, type Entry, type Audit } from './accounts'
 import { z } from 'zod'
@@ -16,6 +17,9 @@ export type Booking = Appointment & { workspace: string; revision: number }
 export type Contact = { id?: number; workspace: string; kind: string; name: string; birthday?:string; category?:string; cost?:number; phone?:string; email?:string; duration?:number; price?:number; notes?:string; inactive?:boolean; revision?:number }
 
 class AgendaDatabase extends Dexie {
+  items!: Table<Item,string>
+  moves!: Table<StockMove,string>
+  sales!: Table<Sale,string>
   entries!: Table<Entry,string>
   bills!: Table<Bill,string>
   audit!: Table<Audit,number>
@@ -24,6 +28,7 @@ class AgendaDatabase extends Dexie {
   constructor() {
     super('gestao-local-agenda')
     this.version(1).stores({ bookings: '++id, workspace', names: '++id, workspace, &[workspace+kind+name]' })
+    this.version(3).stores({items:'id,workspace',moves:'id,workspace,item',sales:'id,workspace'})
     this.version(2).stores({entries:'id,workspace',bills:'id,workspace',audit:'++id,workspace'})
   }
 }

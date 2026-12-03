@@ -2,8 +2,8 @@ import { z } from 'zod'
 import { agenda, type Booking } from './schedule'
 import { today } from './domain'
 
-export type Entry = {id:string; workspace:string; source:'booking'|'expense'; origin:number|string; amount:number; date:string}
-export type Bill = {id:string; workspace:string; description:string; category:string; amount:number; due:string; date?:string; method?:string; notes?:string}
+export type Entry = {id:string; workspace:string; source:'booking'|'expense'|'sale'; origin:number|string; amount:number; date:string}
+export type Bill = {id:string; workspace:string; description:string; category:string; amount:number; due:string; date?:string; method?:string; notes?:string;stockPurchase?:boolean}
 export type Audit = {id?:number; workspace:string; action:string; origin:string; at:string; detail:string}
 export const statuses = ['Agendado','Confirmado','Em atendimento','Concluído','Cancelado','Não compareceu','Arquivado'] as const
 export function audit(workspace:string,action:string,origin:string,detail:unknown) {
@@ -19,7 +19,7 @@ export function balance(row:Booking, entries:Entry[]) {
 }
 export async function post(workspace:string, source:Entry['source'], origin:number|string, amount:number, id:string) {
   z.number().int().safe().refine(n=>n!==0).parse(amount)
-  return agenda.transaction('rw',[agenda.entries,agenda.bookings,agenda.bills,agenda.audit],async()=>{
+  return agenda.transaction('rw',[agenda.entries,agenda.bookings,agenda.bills,agenda.sales,agenda.audit],async()=>{
     const prior=await agenda.entries.get(id)
     if(prior) {
       if(prior.workspace!==workspace || prior.source!==source || prior.origin!==origin || prior.amount!==amount) throw Error('Operação conflitante.')
@@ -27,7 +27,7 @@ export async function post(workspace:string, source:Entry['source'], origin:numb
     }
     const entries=await agenda.entries.where({workspace}).toArray()
     const paid=entries.filter(e=>e.origin===origin && e.source===source).reduce((n,e)=>n+e.amount,0)
-    const item=source==='booking'?await agenda.bookings.get(Number(origin)):await agenda.bills.get(String(origin))
+    const item=source==='booking'?await agenda.bookings.get(Number(origin)):source==='sale'?await agenda.sales.get(String(origin)):await agenda.bills.get(String(origin))
     if(!item || item.workspace!==workspace) throw Error('Origem inválida.')
     const limit='price' in item ? (['Cancelado','Não compareceu','Arquivado'].includes(item.status)?0:item.price):item.amount
     if(paid+amount<0 || (amount>0 && paid+amount>limit)) throw Error('Valor excede o saldo da operação.')
@@ -56,17 +56,18 @@ export function periodMetrics(rows:Booking[],bills:Bill[],entries:Entry[],from:s
   const included=(date:string)=>date>=from && date<=to
   const movements=entries.filter(e=>included(e.date))
   const earned=rows.filter(r=>r.status==='Concluído' && included(r.start.slice(0,10))).reduce((n,r)=>n+r.price,0)
-  const costs=bills.filter(b=>included(b.date??b.due)).reduce((n,b)=>n+b.amount,0)
-  return {'Recebimentos no período':movements.filter(e=>e.source==='booking').reduce((n,e)=>n+e.amount,0),
+  const costs=bills.filter(b=>!b.stockPurchase && included(b.date??b.due)).reduce((n,b)=>n+b.amount,0)
+  return {'Recebimentos no período':movements.filter(e=>e.source!=='expense').reduce((n,e)=>n+e.amount,0),
     'Pagamentos no período':movements.filter(e=>e.source==='expense').reduce((n,e)=>n+e.amount,0),
     'Resultado de serviços após despesas cadastradas':earned-costs}
 }
-export function totals(rows:Booking[],bills:Bill[],entries:Entry[]) {
-  const received=entries.filter(e=>e.source==='booking').reduce((n,e)=>n+e.amount,0)
+export function totals(rows:Booking[],bills:Bill[],entries:Entry[],sales:import('./inventory').Sale[]=[]) {
+  const received=entries.filter(e=>e.source!=='expense').reduce((n,e)=>n+e.amount,0)
   const spent=entries.filter(e=>e.source==='expense').reduce((n,e)=>n+e.amount,0)
   const pending=bills.reduce((n,b)=>n+b.amount,0)-spent
   const balances=rows.map(r=>balance(r,entries))
-  const due=balances.reduce((n,b)=>n+b.due,0), forecast=balances.reduce((n,b)=>n+b.forecast,0)
+  const saleDue=sales.reduce((n,s)=>n+s.amount,0)-entries.filter(e=>e.source==='sale').reduce((n,e)=>n+e.amount,0)
+  const due=saleDue+balances.reduce((n,b)=>n+b.due,0), forecast=balances.reduce((n,b)=>n+b.forecast,0)
   const credits=balances.reduce((n,b)=>n+b.credit,0)
   return {'Saldo disponível':received-spent,'Recebido':received,'Despesas pagas':spent,'A receber':due,'Previsto':forecast,'A pagar':pending,'Créditos de clientes':credits,'Saldo projetado':received-spent+due+forecast-pending-credits,'Faturamento de serviços':rows.filter(r=>r.status==='Concluído').reduce((n,r)=>n+r.price,0)}
 }

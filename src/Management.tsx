@@ -11,6 +11,7 @@ export function Management({kind}:{kind:'client'|'service'|'finance'}) {
  const [records,setRecords]=useState<Contact[]>([])
  const [rows,setRows]=useState<Booking[]>([])
  const [entries,setEntries]=useState<Entry[]>([])
+ const [sales,setSales]=useState<import("./inventory").Sale[]>([])
  const [bills,setBills]=useState<Bill[]>([])
  const [edit,setEdit]=useState<Contact>()
  const [from,setFrom]=useState(today().slice(0,7)+"-01")
@@ -21,8 +22,8 @@ export function Management({kind}:{kind:'client'|'service'|'finance'}) {
  useEffect(()=>{
   const sub=liveQuery(async()=>{
    const workspace=(await identityRepository.read())?.id ?? ''
-   return {workspace,records:await agenda.names.where({workspace}).toArray(),rows:await agenda.bookings.where({workspace}).toArray(),entries:await agenda.entries.where({workspace}).toArray(),bills:await agenda.bills.where({workspace}).toArray()}
-  }).subscribe({next:s=>{setWorkspace(s.workspace);setRecords(s.records);setRows(s.rows);setEntries(s.entries);setBills(s.bills)},error:()=>notify('Falha ao abrir dados locais.')})
+   return {workspace,sales:await agenda.sales.where({workspace}).toArray(),records:await agenda.names.where({workspace}).toArray(),rows:await agenda.bookings.where({workspace}).toArray(),entries:await agenda.entries.where({workspace}).toArray(),bills:await agenda.bills.where({workspace}).toArray()}
+  }).subscribe({next:s=>{setWorkspace(s.workspace);setRecords(s.records);setRows(s.rows);setEntries(s.entries);setBills(s.bills);setSales(s.sales)},error:()=>notify('Falha ao abrir dados locais.')})
   return ()=>sub.unsubscribe()
  },[])
  async function submit(e:FormEvent<HTMLFormElement>){
@@ -49,7 +50,7 @@ export function Management({kind}:{kind:'client'|'service'|'finance'}) {
  }
  const title=kind==='finance'?'Financeiro':kind==='service'?'Serviços':'Clientes'
  if(!workspace)return <Link to="/configuracoes">Configurar estabelecimento</Link>
- return <><h1>{title}</h1>{kind==='finance' && <section className="metrics">{Object.entries(totals(rows,bills,entries)).map(([label,value])=><div key={label}>{label}<strong>{money(value)}</strong></div>)}</section>}
+ return <><h1>{title}</h1>{kind==='finance' && <section className="metrics">{Object.entries(totals(rows,bills,entries,sales)).map(([label,value])=><div key={label}>{label}<strong>{money(value)}</strong></div>)}</section>}
  <section><h2>{kind==='finance'?'Nova despesa':edit?'Editar cadastro':'Novo cadastro'}</h2>
  <form key={edit?.id??0} onSubmit={submit}><fieldset>
  <label>{kind==='finance'?'Descrição':'Nome'}<input name="name" required maxLength={120} defaultValue={edit?.name}/></label>
@@ -64,7 +65,7 @@ export function Management({kind}:{kind:'client'|'service'|'finance'}) {
  <Payment workspace={workspace} origin={r.id} source="booking" notify={notify}/></article>
  })}</section><section><h2>Contas a pagar</h2>{bills.map(b=><article key={b.id}><strong>{b.description}</strong> · {b.due} · Saldo {money(b.amount-entries.filter(e=>e.source==='expense'&&e.origin===b.id).reduce((n,e)=>n+e.amount,0))}
  <Payment workspace={workspace} origin={b.id} source="expense" notify={notify}/></article>)}</section>
- <section><h2>Histórico de pagamentos</h2>{entries.map(e=><p key={e.id}>{e.date} · {e.source==='booking'?'Atendimento':'Despesa'} · {money(e.amount)}</p>)}</section></>:<section><label>Pesquisar<input value={query} onChange={e=>search(e.target.value)}/></label>
+ <section><h2>Histórico de pagamentos</h2>{entries.map(e=><p key={e.id}>{e.date} · {e.source==='booking'?'Atendimento':e.source==='sale'?'Venda':'Despesa'} · {money(e.amount)}</p>)}</section></>:<section><label>Pesquisar<input value={query} onChange={e=>search(e.target.value)}/></label>
  {records.filter(r=>r.kind===kind && r.name.toLocaleLowerCase().includes(query.toLocaleLowerCase())).map(r=><article key={r.id}><strong>{r.name}</strong> {r.inactive?'Inativo':''} <button onClick={()=>setEdit(r)}>Editar</button></article>)}</section>}
  {edit && kind==='client' && <section><h2>Histórico do cliente</h2>{rows.filter(r=>r.client_id===edit.id).map(r=>{
   const account=balance(r,entries)
@@ -75,7 +76,7 @@ export function Management({kind}:{kind:'client'|'service'|'finance'}) {
  })}</section>}
  <p role="status">{msg}</p></>
 }
-function Payment({workspace,origin,source,notify}:{workspace:string;origin:number|string;source:Entry['source'];notify:(s:string)=>void}){
+export function Payment({workspace,origin,source,notify}:{workspace:string;origin:number|string;source:Entry['source'];notify:(s:string)=>void}){
  const [key,newKey]=useState(()=>crypto.randomUUID())
  async function submit(event:FormEvent<HTMLFormElement>){
   event.preventDefault()
