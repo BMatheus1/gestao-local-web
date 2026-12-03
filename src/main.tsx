@@ -4,6 +4,7 @@ import { BrowserRouter, NavLink, Route, Routes } from 'react-router-dom'
 import { brand, identityRepository, identitySchema, type Identity } from './identity'
 const Management=lazy(()=>import('./Management').then(m=>({default:m.Management})))
 const Agenda=lazy(()=>import('./Agenda').then(m=>({default:m.Agenda})))
+const BackupPanel=lazy(()=>import("./BackupPanel"))
 const Commerce=lazy(()=>import('./Commerce'))
 import './style.css'
 
@@ -93,7 +94,7 @@ function App() {
                 <button type="submit">Salvar identidade</button>
               </fieldset>
             </form>
-          </section>
+          </section><BackupPanel/>
         </>} />
       </Routes></Suspense>
       <p role="status">{status}</p>

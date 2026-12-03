@@ -1,3 +1,5 @@
+import {PricingForm,ConsumeButton} from './PricingForm'
+import {PlanningView} from './PlanningView'
 import { useEffect,useState,type FormEvent } from 'react'
 import {liveQuery} from 'dexie'
 import {Link} from 'react-router-dom'
@@ -11,6 +13,7 @@ export function Management({kind}:{kind:'client'|'service'|'finance'}) {
  const [records,setRecords]=useState<Contact[]>([])
  const [rows,setRows]=useState<Booking[]>([])
  const [entries,setEntries]=useState<Entry[]>([])
+ const [items,setItems]=useState<import("./inventory").Item[]>([])
  const [sales,setSales]=useState<import("./inventory").Sale[]>([])
  const [bills,setBills]=useState<Bill[]>([])
  const [edit,setEdit]=useState<Contact>()
@@ -22,8 +25,8 @@ export function Management({kind}:{kind:'client'|'service'|'finance'}) {
  useEffect(()=>{
   const sub=liveQuery(async()=>{
    const workspace=(await identityRepository.read())?.id ?? ''
-   return {workspace,sales:await agenda.sales.where({workspace}).toArray(),records:await agenda.names.where({workspace}).toArray(),rows:await agenda.bookings.where({workspace}).toArray(),entries:await agenda.entries.where({workspace}).toArray(),bills:await agenda.bills.where({workspace}).toArray()}
-  }).subscribe({next:s=>{setWorkspace(s.workspace);setRecords(s.records);setRows(s.rows);setEntries(s.entries);setBills(s.bills);setSales(s.sales)},error:()=>notify('Falha ao abrir dados locais.')})
+   return {workspace,items:await agenda.items.where({workspace}).toArray(),sales:await agenda.sales.where({workspace}).toArray(),records:await agenda.names.where({workspace}).toArray(),rows:await agenda.bookings.where({workspace}).toArray(),entries:await agenda.entries.where({workspace}).toArray(),bills:await agenda.bills.where({workspace}).toArray()}
+  }).subscribe({next:s=>{setWorkspace(s.workspace);setRecords(s.records);setRows(s.rows);setEntries(s.entries);setBills(s.bills);setSales(s.sales);setItems(s.items)},error:()=>notify('Falha ao abrir dados locais.')})
   return ()=>sub.unsubscribe()
  },[])
  async function submit(e:FormEvent<HTMLFormElement>){
@@ -62,11 +65,12 @@ export function Management({kind}:{kind:'client'|'service'|'finance'}) {
  {kind==='finance'?<><section><h2>Movimentação no período</h2><label>De<input type="date" value={from} max={to} onChange={e=>setFrom(e.target.value)}/></label><label>Até<input type="date" value={to} min={from} onChange={e=>setTo(e.target.value)}/></label>{Object.entries(periodMetrics(rows,bills,entries,from,to)).map(([label,value])=><p key={label}>{label} · {money(value)}</p>)}</section><section><h2>Atendimentos</h2>{rows.map(r=>{
  const b=balance(r,entries)
  return <article key={r.id}><strong>{records.find(n=>n.id===r.client_id)?.name} · {r.start.replace('T',' ')}</strong><p>{r.status} · Recebido {money(b.received)} · Previsto {money(b.forecast)} · A receber {money(b.due)} · Crédito {money(b.credit)}</p>
- <Payment workspace={workspace} origin={r.id} source="booking" notify={notify}/></article>
+ <ConsumeButton row={r} notify={notify}/><Payment workspace={workspace} origin={r.id} source="booking" notify={notify}/></article>
  })}</section><section><h2>Contas a pagar</h2>{bills.map(b=><article key={b.id}><strong>{b.description}</strong> · {b.due} · Saldo {money(b.amount-entries.filter(e=>e.source==='expense'&&e.origin===b.id).reduce((n,e)=>n+e.amount,0))}
  <Payment workspace={workspace} origin={b.id} source="expense" notify={notify}/></article>)}</section>
- <section><h2>Histórico de pagamentos</h2>{entries.map(e=><p key={e.id}>{e.date} · {e.source==='booking'?'Atendimento':e.source==='sale'?'Venda':'Despesa'} · {money(e.amount)}</p>)}</section></>:<section><label>Pesquisar<input value={query} onChange={e=>search(e.target.value)}/></label>
+ <PlanningView rows={rows} entries={entries} bills={bills} sales={sales}/><section><h2>Histórico de pagamentos</h2>{entries.map(e=><p key={e.id}>{e.date} · {e.source==='booking'?'Atendimento':e.source==='sale'?'Venda':'Despesa'} · {money(e.amount)}</p>)}</section></>:<section><label>Pesquisar<input value={query} onChange={e=>search(e.target.value)}/></label>
  {records.filter(r=>r.kind===kind && r.name.toLocaleLowerCase().includes(query.toLocaleLowerCase())).map(r=><article key={r.id}><strong>{r.name}</strong> {r.inactive?'Inativo':''} <button onClick={()=>setEdit(r)}>Editar</button></article>)}</section>}
+ {edit && kind==='service' && <PricingForm key={edit.id} service={records.find(r=>r.id===edit.id)??edit} items={items} notify={notify}/>}
  {edit && kind==='client' && <section><h2>Histórico do cliente</h2>{rows.filter(r=>r.client_id===edit.id).map(r=>{
   const account=balance(r,entries)
   return <article key={r.id}>{r.start.replace('T',' ')} · {r.status} · {money(r.price)}

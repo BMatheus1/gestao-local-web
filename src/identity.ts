@@ -1,3 +1,4 @@
+import {agenda} from './database'
 import Dexie, { type Table } from 'dexie'
 import { z } from 'zod'
 
@@ -10,7 +11,7 @@ export const identitySchema = z.object({
   theme: z.enum(['light', 'dark']),
 })
 export type Identity = z.infer<typeof identitySchema>
-type Establishment = Identity & { id: string }
+export type Establishment = Identity & { id: string }
 
 class LocalDatabase extends Dexie {
   establishments!: Table<Establishment, string>
@@ -20,16 +21,29 @@ class LocalDatabase extends Dexie {
   }
 }
 
-const db = new LocalDatabase()
+const legacy = new LocalDatabase()
+async function readIdentity(){
+  const current=await agenda.establishments.toCollection().first()
+  if(current)return current
+  const old=await legacy.establishments.toArray()
+  if(!old.length)return undefined
+  return agenda.transaction('rw',agenda.establishments,async()=>{
+    for(const row of old){
+      if(!await agenda.establishments.get(row.id))await agenda.establishments.add({...identitySchema.parse(row),id:row.id})
+    }
+    return agenda.establishments.toCollection().first()
+  })
+}
 
 export const identityRepository = {
-  read: () => db.establishments.toCollection().first(),
+  read: readIdentity,
   async save(input: Identity) {
     const identity = identitySchema.parse(input)
-    return db.transaction('rw', db.establishments, async () => {
-      const current = await db.establishments.toCollection().first()
+    await readIdentity()
+    return agenda.transaction('rw', agenda.establishments, async () => {
+      const current = await agenda.establishments.toCollection().first()
       const establishment = { ...identity, id: current?.id ?? crypto.randomUUID() }
-      await db.establishments.put(establishment)
+      await agenda.establishments.put(establishment)
       return establishment
     })
   },

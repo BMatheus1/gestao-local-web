@@ -1,3 +1,4 @@
+import {discountAmount,type Discount} from './discount'
 import { useEffect, useState, type FormEvent } from 'react'
 import { liveQuery } from 'dexie'
 import { AgendaCalendar } from './components/AgendaCalendar'
@@ -32,8 +33,9 @@ export function Agenda() {
     const form = new FormData(event.currentTarget)
     const value = (key:string) => String(form.get(key) ?? '')
     try {
-      if(entry?.row && (entry.row.price!==cents(value("price")) || entry.row.status!==value("status")) && !window.confirm("Alterar o atendimento? Pagamentos anteriores serão preservados. Confira diferenças e créditos no Financeiro.")) return
-      await saveBooking(workspace,{client:value('client'), service:value('service'), start:value('start'),
+      const discount:Discount={mode:value("discountMode")==="percentual"?"percentual":"reais",value:cents(value("discount")),reason:value("reason")}
+      if(entry?.row && (entry.row.price!==cents(value("price"))-discountAmount(cents(value("price")),discount) || entry.row.status!==value("status")) && !window.confirm("Alterar o atendimento? Pagamentos anteriores serão preservados. Confira diferenças e créditos no Financeiro.")) return
+      await saveBooking(workspace,{discount,client:value('client'), service:value('service'), start:value('start'),
         status:statuses.find(s=>s===value('status')),notes:value('notes'),duration:Number(value('duration')),price:cents(value('price'))},entry?.row)
       setEntry(undefined)
       setMessage('Horário salvo.')
@@ -53,8 +55,8 @@ export function Agenda() {
       <datalist id="services">{catalog.filter(n=>n.kind==="service" && !n.inactive).map(n=><option key={n.id} value={n.name}/>)}</datalist><label>Serviço<input list="services" onChange={e=>{const s=catalog.find(n=>n.kind==="service" && n.name===e.target.value);const form=e.currentTarget.form;if(s && form){if(s.price!==undefined)(form.elements.namedItem("price") as HTMLInputElement).value=decimal(s.price);if(s.duration)(form.elements.namedItem("duration") as HTMLInputElement).value=String(s.duration)}}} name="service" required maxLength={120} defaultValue={names.get(entry.row?.service_id ?? -1)}/></label>
       <label>Início<input name="start" type="datetime-local" required defaultValue={entry.row?.start ?? entry.date+'T09:00'}/></label>
       <label>Duração em minutos<input name="duration" type="number" min="1" max="1440" required defaultValue={entry.row?.duration ?? 60}/></label>
-      <label>Valor em reais<input name="price" inputMode="decimal" required defaultValue={decimal(entry.row?.price ?? 0)}/></label>
-      <label>Situação<select name="status" defaultValue={entry.row?.status??"Agendado"}>{statuses.map(s=><option key={s}>{s}</option>)}</select></label><label>Observações<input name="notes" defaultValue={entry.row?.notes}/></label><button>Salvar horário</button><button type="button" onClick={()=>setEntry(undefined)}>Fechar</button>
+      <label>Valor em reais<input name="price" inputMode="decimal" required defaultValue={decimal(entry.row?.original ?? entry.row?.price ?? 0)}/></label>
+      <label>Tipo de desconto<select name="discountMode" defaultValue={entry.row?.discount?.mode}><option value="reais">Reais</option><option value="percentual">Percentual</option></select></label><label>Desconto<input name="discount" defaultValue={decimal(entry.row?.discount?.value??0)}/></label><label>Motivo do desconto<input name="reason" defaultValue={entry.row?.discount?.reason}/></label><label>Situação<select name="status" defaultValue={entry.row?.status??"Agendado"}>{statuses.map(s=><option key={s}>{s}</option>)}</select></label><label>Observações<input name="notes" defaultValue={entry.row?.notes}/></label><button>Salvar horário</button><button type="button" onClick={()=>setEntry(undefined)}>Fechar</button>
       </fieldset></form></section>}
     </> : <Link to="/configuracoes">Configurar estabelecimento para agendar</Link>}
     <p role="status">{message}</p></>

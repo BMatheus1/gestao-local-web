@@ -1,5 +1,6 @@
 import { z } from 'zod'
-import { agenda, type Booking } from './schedule'
+import {agenda} from './database'
+import type {Booking} from './schedule'
 import { today } from './domain'
 
 export type Entry = {id:string; workspace:string; source:'booking'|'expense'|'sale'; origin:number|string; amount:number; date:string}

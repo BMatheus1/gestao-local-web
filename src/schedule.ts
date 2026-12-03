@@ -1,10 +1,13 @@
+import {discountAmount,discountSchema,type Discount} from './discount'
 import type { Item, Sale, StockMove } from './inventory'
-import Dexie, { type Table } from 'dexie'
+import {agenda} from './database'
+export {agenda} from './database'
 import { audit, statuses, type Bill, type Entry, type Audit } from './accounts'
 import { z } from 'zod'
 import type { Appointment } from './domain'
 
 const inputSchema = z.object({
+  discount:discountSchema.optional(),
   notes:z.string().max(2000).optional(), status:z.enum(statuses).optional(),
   client: z.string().trim().min(1).max(120),
   service: z.string().trim().min(1).max(120),
@@ -13,26 +16,8 @@ const inputSchema = z.object({
   price: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
 })
 export type BookingInput = z.infer<typeof inputSchema>
-export type Booking = Appointment & { workspace: string; revision: number }
-export type Contact = { id?: number; workspace: string; kind: string; name: string; birthday?:string; category?:string; cost?:number; phone?:string; email?:string; duration?:number; price?:number; notes?:string; inactive?:boolean; revision?:number }
-
-class AgendaDatabase extends Dexie {
-  items!: Table<Item,string>
-  moves!: Table<StockMove,string>
-  sales!: Table<Sale,string>
-  entries!: Table<Entry,string>
-  bills!: Table<Bill,string>
-  audit!: Table<Audit,number>
-  bookings!: Table<Booking, number>
-  names!: Table<Contact, number>
-  constructor() {
-    super('gestao-local-agenda')
-    this.version(1).stores({ bookings: '++id, workspace', names: '++id, workspace, &[workspace+kind+name]' })
-    this.version(3).stores({items:'id,workspace',moves:'id,workspace,item',sales:'id,workspace'})
-    this.version(2).stores({entries:'id,workspace',bills:'id,workspace',audit:'++id,workspace'})
-  }
-}
-export const agenda = new AgendaDatabase()
+export type Booking = Appointment & { workspace: string; revision: number; materialCost?:number; original?:number; discount?:Discount }
+export type Contact = { id?: number; workspace: string; kind: string; name: string; pricing?:import("./pricing").Pricing; birthday?:string; category?:string; cost?:number; phone?:string; email?:string; duration?:number; price?:number; notes?:string; inactive?:boolean; revision?:number }
 
 async function resolveName(workspace: string, kind: string, name: string) {
   const existing = await agenda.names.where({workspace, kind, name}).first()
@@ -55,8 +40,8 @@ export async function saveBooking(workspace: string, input: BookingInput, previo
       throw new Error('Já existe um atendimento neste intervalo.')
     }
     const id = await agenda.bookings.put({
-      ...(previous ? {id:previous.id} : {}), workspace, start: data.start,
-      duration:data.duration, price:data.price, notes:data.notes ?? previous?.notes ?? '',
+      ...(previous ? {id:previous.id,materialCost:previous.materialCost} : {}), workspace, start: data.start,
+      duration:data.duration, original:data.price, discount:data.discount, price:data.price-discountAmount(data.price,data.discount), notes:data.notes ?? previous?.notes ?? '',
       status:data.status ?? previous?.status ?? 'Agendado', revision:(previous?.revision ?? 0)+1,
       client_id:await resolveName(workspace,'client',data.client),
       service_id:await resolveName(workspace,'service',data.service),
