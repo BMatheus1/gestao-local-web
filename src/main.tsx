@@ -1,3 +1,4 @@
+import {themes,themeStyle} from './themes'
 import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, NavLink, Route, Routes } from 'react-router-dom'
@@ -57,8 +58,11 @@ function App() {
     }
   }
 
-  return <div className="workspace" data-theme={identity.theme}>
+  const palette=themes.find(t=>t.id===identity.palette)
+  const colors=themeStyle({theme_id:palette?.id??(identity.theme==='dark'?'elegant-black':'white-graphite'),primary:identity.accent??palette?.primary??'#173c36',secondary:palette?.secondary??'#475467'})
+  return <div className="workspace" style={colors} data-theme={identity.theme}>
     <aside>
+      {identity.logo && <img className="business-logo" src={identity.logo} alt={identity.name}/>}
       <span className="brand">{brand.name}</span>
       <strong>{identity.name || 'Seu estabelecimento'}</strong>
       <nav aria-label="Navegação principal">
@@ -86,9 +90,21 @@ function App() {
                   <input value={draft[key]} required={key === 'name'} maxLength={max}
                     onChange={(event) => setDraft({ ...draft, [key]: event.target.value })} />
                 </label>)}
+                                <label>Logo<input type="file" accept="image/png,image/jpeg,image/webp" onChange={async e=>{
+                  const file=e.target.files?.[0]
+                  if(!file)return
+                  if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>290000){setStatus('Selecione uma imagem PNG, JPG ou WebP de até 290 KB.');return}
+                  const reader=new FileReader()
+                  reader.onload=()=>setDraft(d=>({...d,logo:String(reader.result)}))
+                  reader.onerror=()=>setStatus('Falha ao ler a imagem.')
+                  reader.readAsDataURL(file)
+                }}/></label>
+                {draft.logo && <button type="button" onClick={()=>setDraft({...draft,logo:undefined})}>Remover logo</button>}
+                <label>Paleta<select value={draft.palette??''} onChange={e=>setDraft({...draft,palette:e.target.value,accent:undefined})}><option value="">Padrão do tema</option>{themes.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
+                <label>Cor de destaque<input type="color" value={draft.accent??themes.find(t=>t.id===draft.palette)?.primary??'#173c36'} onChange={e=>setDraft({...draft,accent:e.target.value})}/></label>
                 <label>Tema
                   <select value={draft.theme} onChange={(event) => setDraft({
-                    ...draft, theme: event.target.value === 'dark' ? 'dark' : 'light',
+                    ...draft, palette:undefined, theme: event.target.value === 'dark' ? 'dark' : 'light',
                   })}><option value="light">Claro</option><option value="dark">Escuro</option></select>
                 </label>
                 <button type="submit">Salvar identidade</button>

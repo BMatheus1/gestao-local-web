@@ -1,0 +1,242 @@
+[
+  {
+    "id": "white-graphite",
+    "name": "Branco e grafite",
+    "style": "Neutros",
+    "primary": "#344054",
+    "secondary": "#475467",
+    "background": "#F8FAFC",
+    "surface": "#FFFFFF",
+    "text": "#1D2939"
+  },
+  {
+    "id": "sand",
+    "name": "Areia e bege",
+    "style": "Neutros",
+    "primary": "#806044",
+    "secondary": "#66513D",
+    "background": "#F7F3EC",
+    "surface": "#FFFCF7",
+    "text": "#382F26"
+  },
+  {
+    "id": "modern-gray",
+    "name": "Cinza moderno",
+    "style": "Neutros",
+    "primary": "#475467",
+    "secondary": "#667085",
+    "background": "#F2F4F7",
+    "surface": "#FFFFFF",
+    "text": "#1D2939"
+  },
+  {
+    "id": "elegant-black",
+    "name": "Preto elegante",
+    "style": "Neutros",
+    "primary": "#D0D5DD",
+    "secondary": "#98A2B3",
+    "background": "#101828",
+    "surface": "#1D2939",
+    "text": "#F9FAFB"
+  },
+  {
+    "id": "champagne",
+    "name": "Dourado champagne",
+    "style": "Elegantes",
+    "primary": "#927143",
+    "secondary": "#594C3B",
+    "background": "#FAF7F0",
+    "surface": "#FFFFFF",
+    "text": "#332D24"
+  },
+  {
+    "id": "rose-gold",
+    "name": "Rose gold",
+    "style": "Elegantes",
+    "primary": "#9A5F65",
+    "secondary": "#6A454B",
+    "background": "#FCF5F4",
+    "surface": "#FFFFFF",
+    "text": "#442D31"
+  },
+  {
+    "id": "wine",
+    "name": "Vinho sofisticado",
+    "style": "Elegantes",
+    "primary": "#812B43",
+    "secondary": "#582638",
+    "background": "#FBF5F7",
+    "surface": "#FFFFFF",
+    "text": "#3B2430"
+  },
+  {
+    "id": "coffee",
+    "name": "Marrom café",
+    "style": "Elegantes",
+    "primary": "#684B3B",
+    "secondary": "#8C705F",
+    "background": "#F7F3EF",
+    "surface": "#FFFCFA",
+    "text": "#362A24"
+  },
+  {
+    "id": "navy",
+    "name": "Azul-marinho",
+    "style": "Elegantes",
+    "primary": "#19345C",
+    "secondary": "#406088",
+    "background": "#F3F6FA",
+    "surface": "#FFFFFF",
+    "text": "#192B42"
+  },
+  {
+    "id": "soft-pink",
+    "name": "Rosa claro",
+    "style": "Suaves",
+    "primary": "#AD4C74",
+    "secondary": "#795569",
+    "background": "#FDF4F8",
+    "surface": "#FFFFFF",
+    "text": "#452C39"
+  },
+  {
+    "id": "lavender",
+    "name": "Lavanda",
+    "style": "Suaves",
+    "primary": "#7950A4",
+    "secondary": "#66577C",
+    "background": "#F7F4FC",
+    "surface": "#FFFFFF",
+    "text": "#352B47"
+  },
+  {
+    "id": "sage",
+    "name": "Verde sálvia",
+    "style": "Suaves",
+    "primary": "#547459",
+    "secondary": "#586956",
+    "background": "#F3F7F2",
+    "surface": "#FFFFFF",
+    "text": "#293D2E"
+  },
+  {
+    "id": "baby-blue",
+    "name": "Azul bebê",
+    "style": "Suaves",
+    "primary": "#426F9F",
+    "secondary": "#5D718B",
+    "background": "#F1F7FD",
+    "surface": "#FFFFFF",
+    "text": "#293D55"
+  },
+  {
+    "id": "peach",
+    "name": "Pêssego",
+    "style": "Suaves",
+    "primary": "#A5563C",
+    "secondary": "#7D604F",
+    "background": "#FFF5EF",
+    "surface": "#FFFFFF",
+    "text": "#493225"
+  },
+  {
+    "id": "petrol",
+    "name": "Azul petróleo",
+    "style": "Modernos",
+    "primary": "#126674",
+    "secondary": "#344F61",
+    "background": "#F0F7F8",
+    "surface": "#FFFFFF",
+    "text": "#163840"
+  },
+  {
+    "id": "emerald",
+    "name": "Verde esmeralda",
+    "style": "Modernos",
+    "primary": "#067647",
+    "secondary": "#14543B",
+    "background": "#F0F8F4",
+    "surface": "#FFFFFF",
+    "text": "#163C2C"
+  },
+  {
+    "id": "deep-purple",
+    "name": "Roxo profundo",
+    "style": "Modernos",
+    "primary": "#6941C6",
+    "secondary": "#4D358A",
+    "background": "#F5F3FE",
+    "surface": "#FFFFFF",
+    "text": "#34265A"
+  },
+  {
+    "id": "turquoise",
+    "name": "Turquesa",
+    "style": "Modernos",
+    "primary": "#087F83",
+    "secondary": "#276369",
+    "background": "#EFFAFA",
+    "surface": "#FFFFFF",
+    "text": "#1C3A3C"
+  },
+  {
+    "id": "terracotta",
+    "name": "Terracota",
+    "style": "Modernos",
+    "primary": "#AD4B2D",
+    "secondary": "#76503F",
+    "background": "#FCF4EF",
+    "surface": "#FFFFFF",
+    "text": "#482F24"
+  },
+  {
+    "id": "coral",
+    "name": "Coral",
+    "style": "Modernos",
+    "primary": "#B94848",
+    "secondary": "#814848",
+    "background": "#FFF4F3",
+    "surface": "#FFFFFF",
+    "text": "#4B2C2C"
+  },
+  {
+    "id": "ocean",
+    "name": "Oceano",
+    "style": "Modernos",
+    "primary": "#175CD3",
+    "secondary": "#344054",
+    "background": "#F4F7FD",
+    "surface": "#FFFFFF",
+    "text": "#1D2939"
+  },
+  {
+    "id": "forest",
+    "name": "Floresta",
+    "style": "Elegantes",
+    "primary": "#295646",
+    "secondary": "#546B5B",
+    "background": "#F3F7F4",
+    "surface": "#FFFFFF",
+    "text": "#233A2D"
+  },
+  {
+    "id": "indigo",
+    "name": "Índigo",
+    "style": "Modernos",
+    "primary": "#3D46A7",
+    "secondary": "#535B8D",
+    "background": "#F4F5FC",
+    "surface": "#FFFFFF",
+    "text": "#292E54"
+  },
+  {
+    "id": "olive",
+    "name": "Oliva",
+    "style": "Neutros",
+    "primary": "#657034",
+    "secondary": "#62664B",
+    "background": "#F7F8F0",
+    "surface": "#FFFFFF",
+    "text": "#343C26"
+  }
+]

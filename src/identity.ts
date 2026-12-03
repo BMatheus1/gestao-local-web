@@ -5,6 +5,9 @@ import { z } from 'zod'
 export const brand = { name: 'Gestão Local' }
 export const identitySchema = z.object({
   name: z.string().trim().min(1).max(100),
+  palette:z.string().max(80).optional(),
+  accent:z.string().regex(/^#[0-9a-f]{6}$/i).optional(),
+  logo:z.string().max(400000).regex(/^data:image\/(png|jpeg|webp);base64,[a-zA-Z0-9+/]+=*$/).optional(),
   owner: z.string().trim().max(100),
   segment: z.string().trim().max(100),
   contact: z.string().trim().max(160),
