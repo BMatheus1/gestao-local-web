@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, NavLink, Route, Routes } from 'react-router-dom'
 import { brand, identityRepository, identitySchema, type Identity } from './identity'
+import { Management } from './Management'
 import { Agenda } from './Agenda'
 import './style.css'
 
@@ -60,12 +61,12 @@ function App() {
       <strong>{identity.name || 'Seu estabelecimento'}</strong>
       <nav aria-label="Navegação principal">
         <NavLink to="/" end>Visão geral</NavLink>
-        <NavLink to="/agenda">Agenda</NavLink><NavLink to="/configuracoes">Configurações</NavLink>
+        <NavLink to="/clientes">Clientes</NavLink><NavLink to="/servicos">Serviços</NavLink><NavLink to="/financeiro">Financeiro</NavLink><NavLink to="/agenda">Agenda</NavLink><NavLink to="/configuracoes">Configurações</NavLink>
       </nav>
     </aside>
     <main>
       {!online && <p role="status">Offline · alterações ficam neste dispositivo.</p>}
-      <Routes><Route path="/agenda" element={<Agenda />} />
+      <Routes><Route path="/financeiro" element={<Management key="finance" kind="finance" />} /><Route path="/servicos" element={<Management key="service" kind="service" />} /><Route path="/clientes" element={<Management key="client" kind="client" />} /><Route path="/agenda" element={<Agenda />} />
         <Route path="/" element={<>
           <h1>{identity.name || 'Visão geral'}</h1>
           <section><h2>Seu estabelecimento</h2>

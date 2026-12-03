@@ -1,0 +1,54 @@
+import { z } from 'zod'
+import { agenda, type Booking } from './schedule'
+import { today } from './domain'
+
+export type Entry = {id:string; workspace:string; source:'booking'|'expense'; origin:number|string; amount:number; date:string}
+export type Bill = {id:string; workspace:string; description:string; category:string; amount:number; due:string}
+export type Audit = {id?:number; workspace:string; action:string; origin:string; at:string; detail:string}
+export const statuses = ['Agendado','Confirmado','Em atendimento','Concluído','Cancelado','Não compareceu','Arquivado'] as const
+export function audit(workspace:string,action:string,origin:string,detail:unknown) {
+  return agenda.audit.add({workspace,action,origin,at:new Date().toISOString(),detail:JSON.stringify(detail)})
+}
+export function balance(row:Booking, entries:Entry[]) {
+  const received = entries.filter(e=>e.source==='booking' && e.workspace===row.workspace && e.origin===row.id).reduce((n,e)=>n+e.amount,0)
+  const active = ['Confirmado','Em atendimento','Concluído'].includes(row.status)
+  const charge = active ? row.price : 0
+  const outstanding = Math.max(0,charge-received)
+  return {received,forecast:row.status==='Concluído'?0:outstanding,due:row.status==='Concluído'?outstanding:0,
+    credit:Math.max(0,received-(['Cancelado','Arquivado','Não compareceu'].includes(row.status)?0:row.price))}
+}
+export async function post(workspace:string, source:Entry['source'], origin:number|string, amount:number, id:string) {
+  z.number().int().safe().refine(n=>n!==0).parse(amount)
+  return agenda.transaction('rw',[agenda.entries,agenda.bookings,agenda.bills,agenda.audit],async()=>{
+    const prior=await agenda.entries.get(id)
+    if(prior) {
+      if(prior.workspace!==workspace || prior.source!==source || prior.origin!==origin || prior.amount!==amount) throw Error('Operação conflitante.')
+      return
+    }
+    const entries=await agenda.entries.where({workspace}).toArray()
+    const paid=entries.filter(e=>e.origin===origin && e.source===source).reduce((n,e)=>n+e.amount,0)
+    const item=source==='booking'?await agenda.bookings.get(Number(origin)):await agenda.bills.get(String(origin))
+    if(!item || item.workspace!==workspace) throw Error('Origem inválida.')
+    const limit='price' in item ? (['Cancelado','Não compareceu','Arquivado'].includes(item.status)?0:item.price):item.amount
+    if(paid+amount<0 || (amount>0 && paid+amount>limit)) throw Error('Valor excede o saldo da operação.')
+    await agenda.entries.add({id,workspace,source,origin,amount,date:today()})
+    await audit(workspace,amount<0?'Estorno':'Pagamento',String(origin),{id,source,amount})
+  })
+}
+export async function addBill(bill:Bill) {
+  z.object({workspace:z.string().min(1),id:z.uuid(),description:z.string().trim().min(1),category:z.string().trim().min(1),amount:z.number().int().positive(),due:z.iso.date()}).parse(bill)
+  await agenda.transaction('rw',agenda.bills,agenda.audit,async()=>{
+    if(await agenda.bills.get(bill.id)) return
+    await agenda.bills.add(bill)
+    await audit(bill.workspace,'Despesa',bill.id,bill)
+  })
+}
+export function totals(rows:Booking[],bills:Bill[],entries:Entry[]) {
+  const received=entries.filter(e=>e.source==='booking').reduce((n,e)=>n+e.amount,0)
+  const spent=entries.filter(e=>e.source==='expense').reduce((n,e)=>n+e.amount,0)
+  const pending=bills.reduce((n,b)=>n+b.amount,0)-spent
+  const balances=rows.map(r=>balance(r,entries))
+  const due=balances.reduce((n,b)=>n+b.due,0), forecast=balances.reduce((n,b)=>n+b.forecast,0)
+  const credits=balances.reduce((n,b)=>n+b.credit,0)
+  return {'Saldo disponível':received-spent,'Recebido':received,'Despesas pagas':spent,'A receber':due,'Previsto':forecast,'A pagar':pending,'Créditos de clientes':credits,'Saldo projetado':received-spent+due+forecast-pending-credits,'Faturamento de serviços':rows.filter(r=>r.status==='Concluído').reduce((n,r)=>n+r.price,0)}
+}

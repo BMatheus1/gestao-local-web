@@ -3,7 +3,8 @@ import { liveQuery } from 'dexie'
 import { AgendaCalendar } from './components/AgendaCalendar'
 import { cents, decimal, today } from './domain'
 import { identityRepository } from './identity'
-import { agenda, saveBooking, type Booking } from './schedule'
+import { agenda, saveBooking, type Booking, type Contact } from './schedule'
+import { statuses } from './accounts'
 import { Link } from 'react-router-dom'
 
 export function Agenda() {
@@ -11,6 +12,7 @@ export function Agenda() {
   const [day,setDay] = useState(today)
   const [view,setView] = useState('week')
   const [rows,setRows] = useState<Booking[]>([])
+  const [catalog,setCatalog] = useState<Contact[]>([])
   const [names,setNames] = useState(new Map<number,string>())
   const [entry,setEntry] = useState<{date:string; row?:Booking}>()
   const [message,setMessage] = useState('')
@@ -20,7 +22,7 @@ export function Agenda() {
       return {id, rows:await agenda.bookings.where({workspace:id}).toArray(), names:await agenda.names.where({workspace:id}).toArray()}
     }).subscribe({next: result => {
       setWorkspace(result.id)
-      setRows(result.rows)
+      setRows(result.rows);setCatalog(result.names)
       setNames(new Map(result.names.map(n => [n.id!,n.name])))
     }, error: () => setMessage('Falha ao abrir a agenda local.')})
     return () => sub.unsubscribe()
@@ -30,8 +32,9 @@ export function Agenda() {
     const form = new FormData(event.currentTarget)
     const value = (key:string) => String(form.get(key) ?? '')
     try {
+      if(entry?.row && (entry.row.price!==cents(value("price")) || entry.row.status!==value("status")) && !window.confirm("Alterar o atendimento? Pagamentos anteriores serão preservados. Confira diferenças e créditos no Financeiro.")) return
       await saveBooking(workspace,{client:value('client'), service:value('service'), start:value('start'),
-        duration:Number(value('duration')),price:cents(value('price'))},entry?.row)
+        status:statuses.find(s=>s===value('status')),notes:value('notes'),duration:Number(value('duration')),price:cents(value('price'))},entry?.row)
       setEntry(undefined)
       setMessage('Horário salvo.')
     } catch(error) {setMessage(error instanceof Error ? error.message : 'Falha ao salvar.')}
@@ -45,12 +48,12 @@ export function Agenda() {
       edit={a=>setEntry({date:a.start.slice(0,10),row:rows.find(row=>row.id===a.id)})}/>
     {entry && <section key={entry.row?.id ?? entry.date}><h2>{entry.row ? 'Editar horário' : 'Novo horário'}</h2>
       <form onSubmit={save}><fieldset>
-      <label>Cliente<input name="client" required maxLength={120} defaultValue={names.get(entry.row?.client_id ?? -1)}/></label>
-      <label>Serviço<input name="service" required maxLength={120} defaultValue={names.get(entry.row?.service_id ?? -1)}/></label>
+      <datalist id="clients">{catalog.filter(n=>n.kind==="client" && !n.inactive).map(n=><option key={n.id} value={n.name}/>)}</datalist><label>Cliente<input list="clients" name="client" required maxLength={120} defaultValue={names.get(entry.row?.client_id ?? -1)}/></label>
+      <datalist id="services">{catalog.filter(n=>n.kind==="service" && !n.inactive).map(n=><option key={n.id} value={n.name}/>)}</datalist><label>Serviço<input list="services" onChange={e=>{const s=catalog.find(n=>n.kind==="service" && n.name===e.target.value);const form=e.currentTarget.form;if(s && form){if(s.price!==undefined)(form.elements.namedItem("price") as HTMLInputElement).value=decimal(s.price);if(s.duration)(form.elements.namedItem("duration") as HTMLInputElement).value=String(s.duration)}}} name="service" required maxLength={120} defaultValue={names.get(entry.row?.service_id ?? -1)}/></label>
       <label>Início<input name="start" type="datetime-local" required defaultValue={entry.row?.start ?? entry.date+'T09:00'}/></label>
       <label>Duração em minutos<input name="duration" type="number" min="1" max="1440" required defaultValue={entry.row?.duration ?? 60}/></label>
       <label>Valor em reais<input name="price" inputMode="decimal" required defaultValue={decimal(entry.row?.price ?? 0)}/></label>
-      <button>Salvar horário</button><button type="button" onClick={()=>setEntry(undefined)}>Fechar</button>
+      <label>Situação<select name="status" defaultValue={entry.row?.status??"Agendado"}>{statuses.map(s=><option key={s}>{s}</option>)}</select></label><label>Observações<input name="notes" defaultValue={entry.row?.notes}/></label><button>Salvar horário</button><button type="button" onClick={()=>setEntry(undefined)}>Fechar</button>
       </fieldset></form></section>}
     </> : <Link to="/configuracoes">Configurar estabelecimento para agendar</Link>}
     <p role="status">{message}</p></>

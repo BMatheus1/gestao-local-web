@@ -1,0 +1,83 @@
+import { useEffect,useState,type FormEvent } from 'react'
+import {liveQuery} from 'dexie'
+import {Link} from 'react-router-dom'
+import {identityRepository} from './identity'
+import {agenda,type Contact,type Booking} from './schedule'
+import {audit,post,addBill,balance,totals,type Entry,type Bill} from './accounts'
+import {cents,decimal,money,today} from './domain'
+
+export function Management({kind}:{kind:'client'|'service'|'finance'}) {
+ const [workspace,setWorkspace]=useState('')
+ const [records,setRecords]=useState<Contact[]>([])
+ const [rows,setRows]=useState<Booking[]>([])
+ const [entries,setEntries]=useState<Entry[]>([])
+ const [bills,setBills]=useState<Bill[]>([])
+ const [edit,setEdit]=useState<Contact>()
+ const [query,search]=useState('')
+ const [msg,notify]=useState('')
+ const [token,setToken]=useState(()=>crypto.randomUUID())
+ useEffect(()=>{
+  const sub=liveQuery(async()=>{
+   const workspace=(await identityRepository.read())?.id ?? ''
+   return {workspace,records:await agenda.names.where({workspace}).toArray(),rows:await agenda.bookings.where({workspace}).toArray(),entries:await agenda.entries.where({workspace}).toArray(),bills:await agenda.bills.where({workspace}).toArray()}
+  }).subscribe({next:s=>{setWorkspace(s.workspace);setRecords(s.records);setRows(s.rows);setEntries(s.entries);setBills(s.bills)},error:()=>notify('Falha ao abrir dados locais.')})
+  return ()=>sub.unsubscribe()
+ },[])
+ async function submit(e:FormEvent<HTMLFormElement>){
+  e.preventDefault()
+  const form=e.currentTarget
+  const f=new FormData(form)
+  const v=(key:string)=>String(f.get(key)??'').trim()
+  try {
+   if(kind==='finance'){
+    await addBill({workspace,id:token,description:v('name'),category:v('category'),amount:cents(v('price')),due:v('due')})
+   } else {
+    const record:Contact={...edit,workspace,kind,name:v('name'),notes:v('notes'),inactive:f.has('inactive'),revision:(edit?.revision??0)+1}
+    if(!record.name) throw Error('Informe o nome.')
+    if(kind==='service'){record.duration=Number(v('duration'));record.price=cents(v('price'))}
+    else {record.email=v('email');record.phone=v('phone')}
+    await agenda.transaction('rw',agenda.names,agenda.audit,async()=>{
+     if(edit?.id && (await agenda.names.get(edit.id))?.revision!==edit.revision)throw Error('Cadastro atualizado em outra janela.')
+     const id=await agenda.names.put(record)
+     await audit(workspace,'Cadastro',String(id),record)
+    })
+   }
+   setEdit(undefined);form.reset();setToken(crypto.randomUUID());notify('Salvo.')
+  } catch(error){notify(String(error))}
+ }
+ const title=kind==='finance'?'Financeiro':kind==='service'?'Serviços':'Clientes'
+ if(!workspace)return <Link to="/configuracoes">Configurar estabelecimento</Link>
+ return <><h1>{title}</h1>{kind==='finance' && <section className="metrics">{Object.entries(totals(rows,bills,entries)).map(([label,value])=><div key={label}>{label}<strong>{money(value)}</strong></div>)}</section>}
+ <section><h2>{kind==='finance'?'Nova despesa':edit?'Editar cadastro':'Novo cadastro'}</h2>
+ <form key={edit?.id??0} onSubmit={submit}><fieldset>
+ <label>{kind==='finance'?'Descrição':'Nome'}<input name="name" required maxLength={120} defaultValue={edit?.name}/></label>
+ {kind==='client' && <><label>Telefone<input name="phone" defaultValue={edit?.phone}/></label><label>E-mail<input name="email" type="email" defaultValue={edit?.email}/></label></>}
+ {kind!=='client' && <label>Valor em reais<input name="price" required defaultValue={decimal(edit?.price??0)}/></label>}
+ {kind==='service' && <label>Duração em minutos<input name="duration" type="number" min="1" max="1440" defaultValue={edit?.duration??60} required/></label>}
+ {kind==='finance'?<><label>Categoria<input required name="category"/></label><label>Vencimento<input required type="date" name="due" defaultValue={today()}/></label></>:<><label>Observações<input name="notes" defaultValue={edit?.notes}/></label><label><input type="checkbox" name="inactive" defaultChecked={edit?.inactive}/>Inativo</label></>}
+ <button>Salvar</button>{edit && <button type="button" onClick={()=>setEdit(undefined)}>Fechar edição</button>}</fieldset></form></section>
+ {kind==='finance'?<><section><h2>Atendimentos</h2>{rows.map(r=>{
+ const b=balance(r,entries)
+ return <article key={r.id}><strong>{records.find(n=>n.id===r.client_id)?.name} · {r.start.replace('T',' ')}</strong><p>{r.status} · Recebido {money(b.received)} · Previsto {money(b.forecast)} · A receber {money(b.due)} · Crédito {money(b.credit)}</p>
+ <Payment workspace={workspace} origin={r.id} source="booking" notify={notify}/></article>
+ })}</section><section><h2>Contas a pagar</h2>{bills.map(b=><article key={b.id}><strong>{b.description}</strong> · {b.due} · Saldo {money(b.amount-entries.filter(e=>e.source==='expense'&&e.origin===b.id).reduce((n,e)=>n+e.amount,0))}
+ <Payment workspace={workspace} origin={b.id} source="expense" notify={notify}/></article>)}</section>
+ <section><h2>Histórico de pagamentos</h2>{entries.map(e=><p key={e.id}>{e.date} · {e.source==='booking'?'Atendimento':'Despesa'} · {money(e.amount)}</p>)}</section></>:<section><label>Pesquisar<input value={query} onChange={e=>search(e.target.value)}/></label>
+ {records.filter(r=>r.kind===kind && r.name.toLocaleLowerCase().includes(query.toLocaleLowerCase())).map(r=><article key={r.id}><strong>{r.name}</strong> {r.inactive?'Inativo':''} <button onClick={()=>setEdit(r)}>Editar</button></article>)}</section>}
+ <p role="status">{msg}</p></>
+}
+function Payment({workspace,origin,source,notify}:{workspace:string;origin:number|string;source:Entry['source'];notify:(s:string)=>void}){
+ const [key,newKey]=useState(()=>crypto.randomUUID())
+ async function submit(event:FormEvent<HTMLFormElement>){
+  event.preventDefault()
+  const form=event.currentTarget
+  const data=new FormData(form)
+  try {
+   const amount=cents(String(data.get('amount')))
+   await post(workspace,source,origin,data.get('action')==='reverse'?-amount:amount,key)
+   form.reset();newKey(crypto.randomUUID());notify('Movimentação registrada.')
+  } catch(error){notify(String(error))}
+ }
+ return <form onSubmit={submit}><label>Valor do pagamento<input required name="amount" inputMode="decimal"/></label>
+ <select name="action" aria-label="Operação"><option value="pay">Pagamento</option><option value="reverse">Estorno</option></select><button>Registrar</button></form>
+}
