@@ -18,3 +18,4 @@ button { justify-self:start; background:#173c36; color:white; padding:.65rem 1re
 main a { text-decoration:underline; }
 [role="status"] { margin-block:1rem; }
 @media (min-width: 48rem) { .workspace { display:grid; grid-template-columns:16rem 1fr; } nav { display:grid; } }
+.calendar{max-width:none;overflow:auto}.calendar .actions,.calendar-day-head{display:flex;gap:.35rem;align-items:center;flex-wrap:wrap}.calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(6rem,1fr));gap:.25rem;margin-top:1rem}.calendar-grid.calendar-day{grid-template-columns:1fr}.calendar-cell{border:1px solid var(--line);min-height:5rem;padding:.35rem}.calendar button{padding:.35rem}.calendar-event{display:grid;margin-top:.25rem}.calendar .outside{opacity:.7}
