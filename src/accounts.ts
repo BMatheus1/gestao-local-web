@@ -3,7 +3,7 @@ import { agenda, type Booking } from './schedule'
 import { today } from './domain'
 
 export type Entry = {id:string; workspace:string; source:'booking'|'expense'; origin:number|string; amount:number; date:string}
-export type Bill = {id:string; workspace:string; description:string; category:string; amount:number; due:string}
+export type Bill = {id:string; workspace:string; description:string; category:string; amount:number; due:string; date?:string; method?:string; notes?:string}
 export type Audit = {id?:number; workspace:string; action:string; origin:string; at:string; detail:string}
 export const statuses = ['Agendado','Confirmado','Em atendimento','Concluído','Cancelado','Não compareceu','Arquivado'] as const
 export function audit(workspace:string,action:string,origin:string,detail:unknown) {
@@ -35,13 +35,31 @@ export async function post(workspace:string, source:Entry['source'], origin:numb
     await audit(workspace,amount<0?'Estorno':'Pagamento',String(origin),{id,source,amount})
   })
 }
-export async function addBill(bill:Bill) {
+export async function addBill(bill:Bill, count=1, mode:'installments'|'repeat'='installments') {
   z.object({workspace:z.string().min(1),id:z.uuid(),description:z.string().trim().min(1),category:z.string().trim().min(1),amount:z.number().int().positive(),due:z.iso.date()}).parse(bill)
+  z.number().int().min(1).max(120).parse(count)
+  if(mode==='installments' && bill.amount<count) throw Error('Cada parcela precisa valer pelo menos um centavo.')
   await agenda.transaction('rw',agenda.bills,agenda.audit,async()=>{
     if(await agenda.bills.get(bill.id)) return
-    await agenda.bills.add(bill)
+    for(let index=0;index<count;index++){
+      const [year,month,day]=bill.due.split('-').map(Number)
+      const end=new Date(Date.UTC(year,month+index,0))
+      end.setUTCDate(Math.min(day,end.getUTCDate()))
+      const amount=mode==='repeat'?bill.amount:Math.floor(bill.amount/count)+(index<bill.amount%count?1:0)
+      await agenda.bills.add({...bill,id:index===0?bill.id:bill.id+'-'+index,due:end.toISOString().slice(0,10),amount,
+        description:count===1?bill.description:bill.description+' ('+(index+1)+'/'+count+')'})
+    }
     await audit(bill.workspace,'Despesa',bill.id,bill)
   })
+}
+export function periodMetrics(rows:Booking[],bills:Bill[],entries:Entry[],from:string,to:string) {
+  const included=(date:string)=>date>=from && date<=to
+  const movements=entries.filter(e=>included(e.date))
+  const earned=rows.filter(r=>r.status==='Concluído' && included(r.start.slice(0,10))).reduce((n,r)=>n+r.price,0)
+  const costs=bills.filter(b=>included(b.date??b.due)).reduce((n,b)=>n+b.amount,0)
+  return {'Recebimentos no período':movements.filter(e=>e.source==='booking').reduce((n,e)=>n+e.amount,0),
+    'Pagamentos no período':movements.filter(e=>e.source==='expense').reduce((n,e)=>n+e.amount,0),
+    'Resultado de serviços após despesas cadastradas':earned-costs}
 }
 export function totals(rows:Booking[],bills:Bill[],entries:Entry[]) {
   const received=entries.filter(e=>e.source==='booking').reduce((n,e)=>n+e.amount,0)

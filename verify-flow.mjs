@@ -39,7 +39,7 @@ try {
  await metric('Saldo disponível','R$ 50,00')
  await metric('Previsto','R$ 100,00')
  await visit('Agenda')
- await page.getByRole('button',{name:/Ana/}).click()
+ await page.locator('.calendar-event').filter({hasText:'Ana'}).click()
  await page.getByLabel('Situação').selectOption('Concluído')
  await page.getByRole('button',{name:'Salvar horário'}).click()
  await expect(page.getByText('Horário salvo.')).toBeVisible()

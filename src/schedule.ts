@@ -13,7 +13,7 @@ const inputSchema = z.object({
 })
 export type BookingInput = z.infer<typeof inputSchema>
 export type Booking = Appointment & { workspace: string; revision: number }
-export type Contact = { id?: number; workspace: string; kind: string; name: string; phone?:string; email?:string; duration?:number; price?:number; notes?:string; inactive?:boolean; revision?:number }
+export type Contact = { id?: number; workspace: string; kind: string; name: string; birthday?:string; category?:string; cost?:number; phone?:string; email?:string; duration?:number; price?:number; notes?:string; inactive?:boolean; revision?:number }
 
 class AgendaDatabase extends Dexie {
   entries!: Table<Entry,string>
@@ -31,6 +31,7 @@ export const agenda = new AgendaDatabase()
 
 async function resolveName(workspace: string, kind: string, name: string) {
   const existing = await agenda.names.where({workspace, kind, name}).first()
+  if(existing?.inactive) throw Error("Cadastro inativo. Reative antes de agendar.")
   return existing?.id ?? await agenda.names.add({workspace, kind, name})
 }
 

@@ -3,7 +3,7 @@ import {liveQuery} from 'dexie'
 import {Link} from 'react-router-dom'
 import {identityRepository} from './identity'
 import {agenda,type Contact,type Booking} from './schedule'
-import {audit,post,addBill,balance,totals,type Entry,type Bill} from './accounts'
+import {audit,post,addBill,balance,periodMetrics,totals,type Entry,type Bill} from './accounts'
 import {cents,decimal,money,today} from './domain'
 
 export function Management({kind}:{kind:'client'|'service'|'finance'}) {
@@ -13,6 +13,8 @@ export function Management({kind}:{kind:'client'|'service'|'finance'}) {
  const [entries,setEntries]=useState<Entry[]>([])
  const [bills,setBills]=useState<Bill[]>([])
  const [edit,setEdit]=useState<Contact>()
+ const [from,setFrom]=useState(today().slice(0,7)+"-01")
+ const [to,setTo]=useState(today())
  const [query,search]=useState('')
  const [msg,notify]=useState('')
  const [token,setToken]=useState(()=>crypto.randomUUID())
@@ -30,12 +32,12 @@ export function Management({kind}:{kind:'client'|'service'|'finance'}) {
   const v=(key:string)=>String(f.get(key)??'').trim()
   try {
    if(kind==='finance'){
-    await addBill({workspace,id:token,description:v('name'),category:v('category'),amount:cents(v('price')),due:v('due')})
+    await addBill({workspace,id:token,description:v('name'),category:v('category'),amount:cents(v('price')),due:v('due'),date:v('date'),method:v('method'),notes:v('notes')},Number(v('count')),v('mode')==='repeat'?'repeat':'installments')
    } else {
     const record:Contact={...edit,workspace,kind,name:v('name'),notes:v('notes'),inactive:f.has('inactive'),revision:(edit?.revision??0)+1}
     if(!record.name) throw Error('Informe o nome.')
-    if(kind==='service'){record.duration=Number(v('duration'));record.price=cents(v('price'))}
-    else {record.email=v('email');record.phone=v('phone')}
+    if(kind==='service'){record.category=v('category')==='Outros'?v('customCategory'):v('category');record.cost=cents(v('cost'));record.duration=Number(v('duration'));record.price=cents(v('price'))}
+    else {record.birthday=v('birthday');record.email=v('email');record.phone=v('phone')}
     await agenda.transaction('rw',agenda.names,agenda.audit,async()=>{
      if(edit?.id && (await agenda.names.get(edit.id))?.revision!==edit.revision)throw Error('Cadastro atualizado em outra janela.')
      const id=await agenda.names.put(record)
@@ -51,12 +53,12 @@ export function Management({kind}:{kind:'client'|'service'|'finance'}) {
  <section><h2>{kind==='finance'?'Nova despesa':edit?'Editar cadastro':'Novo cadastro'}</h2>
  <form key={edit?.id??0} onSubmit={submit}><fieldset>
  <label>{kind==='finance'?'Descrição':'Nome'}<input name="name" required maxLength={120} defaultValue={edit?.name}/></label>
- {kind==='client' && <><label>Telefone<input name="phone" defaultValue={edit?.phone}/></label><label>E-mail<input name="email" type="email" defaultValue={edit?.email}/></label></>}
+ {kind==='client' && <><label>Nascimento opcional<input name="birthday" type="date" defaultValue={edit?.birthday}/></label><label>Telefone<input name="phone" defaultValue={edit?.phone}/></label><label>E-mail<input name="email" type="email" defaultValue={edit?.email}/></label></>}
  {kind!=='client' && <label>Valor em reais<input name="price" required defaultValue={decimal(edit?.price??0)}/></label>}
- {kind==='service' && <label>Duração em minutos<input name="duration" type="number" min="1" max="1440" defaultValue={edit?.duration??60} required/></label>}
- {kind==='finance'?<><label>Categoria<input required name="category"/></label><label>Vencimento<input required type="date" name="due" defaultValue={today()}/></label></>:<><label>Observações<input name="notes" defaultValue={edit?.notes}/></label><label><input type="checkbox" name="inactive" defaultChecked={edit?.inactive}/>Inativo</label></>}
+ {kind==='service' && <><label>Categoria<select name="category" defaultValue={edit?.category && !['Atendimento','Consultoria','Manutenção'].includes(edit.category)?'Outros':edit?.category}><option>Atendimento</option><option>Consultoria</option><option>Manutenção</option><option>Outros</option></select></label><label>Categoria personalizada para Outros<input name="customCategory" defaultValue={edit?.category}/></label><label>Custo estimado<input required name="cost" defaultValue={decimal(edit?.cost??0)}/></label><label>Duração em minutos<input name="duration" type="number" min="1" max="1440" defaultValue={edit?.duration??60} required/></label></>}
+ {kind==='finance'?<><label>Data<input required type="date" name="date" defaultValue={today()}/></label><label>Forma de pagamento<input name="method"/></label><label>Observações<input name="notes"/></label><label>Distribuição<select name="mode"><option value="installments">Dividir o valor em parcelas mensais</option><option value="repeat">Repetir o valor mensalmente</option></select></label><label>Quantidade de meses<input required type="number" min="1" max="120" name="count" defaultValue="1"/></label><label>Categoria<input required name="category"/></label><label>Vencimento<input required type="date" name="due" defaultValue={today()}/></label></>:<><label>Observações<input name="notes" defaultValue={edit?.notes}/></label><label><input type="checkbox" name="inactive" defaultChecked={edit?.inactive}/>Inativo</label></>}
  <button>Salvar</button>{edit && <button type="button" onClick={()=>setEdit(undefined)}>Fechar edição</button>}</fieldset></form></section>
- {kind==='finance'?<><section><h2>Atendimentos</h2>{rows.map(r=>{
+ {kind==='finance'?<><section><h2>Movimentação no período</h2><label>De<input type="date" value={from} max={to} onChange={e=>setFrom(e.target.value)}/></label><label>Até<input type="date" value={to} min={from} onChange={e=>setTo(e.target.value)}/></label>{Object.entries(periodMetrics(rows,bills,entries,from,to)).map(([label,value])=><p key={label}>{label} · {money(value)}</p>)}</section><section><h2>Atendimentos</h2>{rows.map(r=>{
  const b=balance(r,entries)
  return <article key={r.id}><strong>{records.find(n=>n.id===r.client_id)?.name} · {r.start.replace('T',' ')}</strong><p>{r.status} · Recebido {money(b.received)} · Previsto {money(b.forecast)} · A receber {money(b.due)} · Crédito {money(b.credit)}</p>
  <Payment workspace={workspace} origin={r.id} source="booking" notify={notify}/></article>
@@ -64,6 +66,13 @@ export function Management({kind}:{kind:'client'|'service'|'finance'}) {
  <Payment workspace={workspace} origin={b.id} source="expense" notify={notify}/></article>)}</section>
  <section><h2>Histórico de pagamentos</h2>{entries.map(e=><p key={e.id}>{e.date} · {e.source==='booking'?'Atendimento':'Despesa'} · {money(e.amount)}</p>)}</section></>:<section><label>Pesquisar<input value={query} onChange={e=>search(e.target.value)}/></label>
  {records.filter(r=>r.kind===kind && r.name.toLocaleLowerCase().includes(query.toLocaleLowerCase())).map(r=><article key={r.id}><strong>{r.name}</strong> {r.inactive?'Inativo':''} <button onClick={()=>setEdit(r)}>Editar</button></article>)}</section>}
+ {edit && kind==='client' && <section><h2>Histórico do cliente</h2>{rows.filter(r=>r.client_id===edit.id).map(r=>{
+  const account=balance(r,entries)
+  return <article key={r.id}>{r.start.replace('T',' ')} · {r.status} · {money(r.price)}
+    <p>Recebido {money(account.received)} · Previsto {money(account.forecast)} · A receber {money(account.due)}</p>
+    {entries.filter(e=>e.source==='booking' && e.origin===r.id).map(e=><p key={e.id}>{e.date} · {money(e.amount)}</p>)}
+  </article>
+ })}</section>}
  <p role="status">{msg}</p></>
 }
 function Payment({workspace,origin,source,notify}:{workspace:string;origin:number|string;source:Entry['source'];notify:(s:string)=>void}){

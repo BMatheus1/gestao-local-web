@@ -42,10 +42,11 @@ export function Agenda() {
   return <><h1>Agenda</h1>{workspace ? <>
     <label>Visualização<select value={view} onChange={e=>setView(e.target.value)}>
       <option value="day">Dia</option><option value="week">Semana</option><option value="month">Mês</option></select></label>
-    <AgendaCalendar reference={day} onReference={setDay} view={view} appointments={rows}
+    <AgendaCalendar reference={day} onReference={setDay} view={view} appointments={rows.filter(r=>r.status!=="Arquivado")}
       blockedDays={new Map()} dayActions={<button onClick={()=>setEntry({date:day})}>Agendar</button>}
       name={id=>names.get(id) ?? ''} create={date=>setEntry({date})}
       edit={a=>setEntry({date:a.start.slice(0,10),row:rows.find(row=>row.id===a.id)})}/>
+    <details><summary>Histórico de horários</summary>{rows.map(r=><p key={r.id}><button onClick={()=>setEntry({date:r.start.slice(0,10),row:r})}>{r.start.replace("T"," ")} · {names.get(r.client_id)} · {r.status}</button></p>)}</details>
     {entry && <section key={entry.row?.id ?? entry.date}><h2>{entry.row ? 'Editar horário' : 'Novo horário'}</h2>
       <form onSubmit={save}><fieldset>
       <datalist id="clients">{catalog.filter(n=>n.kind==="client" && !n.inactive).map(n=><option key={n.id} value={n.name}/>)}</datalist><label>Cliente<input list="clients" name="client" required maxLength={120} defaultValue={names.get(entry.row?.client_id ?? -1)}/></label>

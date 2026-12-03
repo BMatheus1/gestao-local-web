@@ -41,3 +41,14 @@ it('preserva registros v1 e liquida um atendimento por etapas sem duplicidade',a
  expect(summary['A pagar']).toBe(20000)
  expect(await agenda.audit.count()).toBeGreaterThan(6)
 })
+
+it('divide centavos sem perda e respeita o fim de fevereiro em recorrências',async()=>{
+ const base={workspace:'parcelas',description:'Equipamento',category:'Material',amount:10001,due:'2027-01-31'}
+ const id=crypto.randomUUID()
+ await Promise.all([addBill({...base,id},3),addBill({...base,id},3)])
+ const bills=await agenda.bills.where({workspace:'parcelas'}).toArray()
+ expect(bills.map(b=>b.amount)).toEqual([3334,3334,3333])
+ expect(bills.map(b=>b.due)).toEqual(['2027-01-31','2027-02-28','2027-03-31'])
+ await addBill({...base,id:crypto.randomUUID(),workspace:'recorrente'},2,'repeat')
+ expect((await agenda.bills.where({workspace:'recorrente'}).toArray()).map(b=>b.amount)).toEqual([10001,10001])
+})
