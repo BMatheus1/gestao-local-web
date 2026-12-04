@@ -1,3 +1,5 @@
+import {useRegister} from './use-register'
+import {saveRecord} from './register'
 import {discountAmount,type Discount} from './discount'
 import { useEffect, useState, type FormEvent } from 'react'
 import { liveQuery } from 'dexie'
@@ -11,6 +13,8 @@ import { Link } from 'react-router-dom'
 export function Agenda() {
   const [workspace, setWorkspace] = useState('')
   const [day,setDay] = useState(today)
+  const records=useRegister(workspace)
+  const blocks=records.filter(r=>r.kind==="blockedDay" && r.state==="active")
   const [view,setView] = useState('week')
   const [rows,setRows] = useState<Booking[]>([])
   const [catalog,setCatalog] = useState<Contact[]>([])
@@ -45,9 +49,14 @@ export function Agenda() {
     <label>Visualização<select value={view} onChange={e=>setView(e.target.value)}>
       <option value="day">Dia</option><option value="week">Semana</option><option value="month">Mês</option></select></label>
     <AgendaCalendar reference={day} onReference={setDay} view={view} appointments={rows.filter(r=>r.status!=="Arquivado")}
-      blockedDays={new Map()} dayActions={<button onClick={()=>setEntry({date:day})}>Agendar</button>}
+      blockedDays={new Map(blocks.map(r=>[r.date,{reason:r.description}]))} dayActions={<button onClick={()=>setEntry({date:day})}>Agendar</button>}
       name={id=>names.get(id) ?? ''} create={date=>setEntry({date})}
       edit={a=>setEntry({date:a.start.slice(0,10),row:rows.find(row=>row.id===a.id)})}/>
+    <button onClick={async()=>{try{
+      const prior=blocks.find(r=>r.date===day)
+      await saveRecord(prior?{...prior,state:'archived'}:{id:crypto.randomUUID(),workspace,kind:'blockedDay',description:'Dia bloqueado',date:day,category:'Agenda',amount:0,revision:0,state:'active'})
+      setMessage(prior?'Dia liberado.':'Dia bloqueado.')
+    }catch(err){setMessage(String(err))}}}>{blocks.some(r=>r.date===day)?'Liberar dia selecionado':'Bloquear dia selecionado'}</button>
     <details><summary>Histórico de horários</summary>{rows.map(r=><p key={r.id}><button onClick={()=>setEntry({date:r.start.slice(0,10),row:r})}>{r.start.replace("T"," ")} · {names.get(r.client_id)} · {r.status}</button></p>)}</details>
     {entry && <section key={entry.row?.id ?? entry.date}><h2>{entry.row ? 'Editar horário' : 'Novo horário'}</h2>
       <form onSubmit={save}><fieldset>

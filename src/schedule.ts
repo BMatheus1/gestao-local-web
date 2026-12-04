@@ -28,11 +28,12 @@ async function resolveName(workspace: string, kind: string, name: string) {
 export async function saveBooking(workspace: string, input: BookingInput, previous?: Booking) {
   const data = inputSchema.parse(input)
   if (!workspace) throw new Error('Configure seu estabelecimento.')
-  return agenda.transaction('rw', agenda.names, agenda.bookings, agenda.audit, async () => {
+  return agenda.transaction('rw', [agenda.names, agenda.bookings, agenda.audit,agenda.table('register')], async () => {
     const rows = await agenda.bookings.where({workspace}).toArray()
     if (previous && !rows.some(row => row.id === previous.id && row.revision === previous.revision)) {
       throw new Error('O horário mudou em outra janela. Abra o registro novamente.')
     }
+    if((!previous || previous.start!==data.start) && (await agenda.table('register').where({workspace}).toArray()).some(r=>r.kind==='blockedDay'&&r.state==='active'&&r.date===data.start.slice(0,10)))throw Error('Dia bloqueado para agendamentos.')
     const start = new Date(data.start).getTime()
     if (!['Cancelado','Não compareceu','Arquivado'].includes(data.status ?? '') && rows.some(row => row.id !== previous?.id && !['Cancelado','Não compareceu','Arquivado'].includes(row.status) &&
       new Date(row.start).getTime() < start + data.duration * 60000 &&

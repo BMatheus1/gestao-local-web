@@ -16,6 +16,7 @@ class AgendaDatabase extends Dexie {
   constructor() {
     super('gestao-local-agenda')
     this.version(1).stores({ bookings: '++id, workspace', names: '++id, workspace, &[workspace+kind+name]' })
+    this.version(6).stores({register:'id,workspace'})
     this.version(5).stores({recovery:'workspace'})
     this.version(4).stores({establishments:'id'})
     this.version(3).stores({items:'id,workspace',moves:'id,workspace,item',sales:'id,workspace'})

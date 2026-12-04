@@ -1,11 +1,12 @@
+import {installments} from './sale-adjustments'
 import { z } from 'zod'
 import { agenda } from './schedule'
 import { audit, post, type Bill } from './accounts'
 import { today } from './domain'
 
 export type Item = {id:string;workspace:string;name:string;unit:string;use:'Revenda'|'Consumo interno'|'Uso misto';price:number;minimum:number;quantity:number;value:number}
-type Line = {item:string;name:string;quantity:number;price:number;cost:number}
-export type Sale = {id:string;workspace:string;date:string;due:string;amount:number;cost:number;discount:number;lines:Line[]}
+type Line = {returned?:number;item:string;name:string;quantity:number;price:number;cost:number}
+export type Sale = {adjustments?:{date:string;revenue:number;cost:number}[];cancelled?:boolean;allowance?:number;tokens?:string[];parts?:{date:string;amount:number}[];id:string;workspace:string;date:string;due:string;amount:number;cost:number;discount:number;lines:Line[]}
 export type StockMove = {id:string;workspace:string;item:string;date:string;quantity:number;cost:number;origin:string}
 const natural=z.number().int().nonnegative().safe()
 const positive=natural.positive()
@@ -20,9 +21,9 @@ export function createItem(workspace:string,name:string,unit:string,use:Item['us
   await audit(workspace,'Cadastro de estoque',id,item)
  })
 }
-export async function purchase(workspace:string,itemId:string,quantity:number,cost:number,paid:number,due:string,id:string){
+export async function purchase(workspace:string,itemId:string,quantity:number,cost:number,paid:number,due:string,id:string,supplierId?:string){
  positive.parse(quantity);positive.parse(cost);natural.max(cost).parse(paid);z.iso.date().parse(due);z.uuid().parse(id)
- await agenda.transaction('rw',[agenda.items,agenda.moves,agenda.bills,agenda.entries,agenda.bookings,agenda.sales,agenda.audit],async()=>{
+ await agenda.transaction('rw',[agenda.items,agenda.moves,agenda.bills,agenda.entries,agenda.bookings,agenda.sales,agenda.audit,agenda.table("register")],async()=>{
   const item=await agenda.items.get(itemId)
   if(!item || item.workspace!==workspace)throw Error('Produto indisponível.')
   if(await agenda.moves.get(id)){
@@ -31,7 +32,9 @@ export async function purchase(workspace:string,itemId:string,quantity:number,co
     return
   }
   const date=today()
-  const bill:Bill={id,workspace,date,due,description:'Compra de '+item.name,category:'Compra de estoque',amount:cost,stockPurchase:true}
+  const supplier=supplierId?await agenda.table('register').get(supplierId):undefined
+  if(supplierId && (supplier?.workspace!==workspace||supplier.kind!=='supplier'||supplier.state!=='active'))throw Error('Fornecedor indisponível.')
+  const bill:Bill={id,workspace,date,due,description:'Compra de '+item.name,category:'Compra de estoque',amount:cost,stockPurchase:true,supplierId,supplierName:supplier?.description}
   await agenda.bills.add(bill)
   await agenda.items.update(itemId,{quantity:natural.parse(item.quantity+quantity),value:natural.parse(item.value+cost)})
   await agenda.moves.add({id,workspace,item:itemId,date,quantity,cost,origin:'Compra'})
@@ -39,7 +42,7 @@ export async function purchase(workspace:string,itemId:string,quantity:number,co
   await audit(workspace,'Compra',id,bill)
  })
 }
-export async function sell(workspace:string,basket:{item:string;quantity:number}[],discount:number,paid:number,due:string,id:string){
+export async function sell(workspace:string,basket:{item:string;quantity:number}[],discount:number,paid:number,due:string,id:string,count=1){
  z.uuid().parse(id);z.iso.date().parse(due);natural.parse(discount);natural.parse(paid)
  if(!basket.length || new Set(basket.map(l=>l.item)).size!==basket.length)throw Error('Revise os itens da venda.')
  await agenda.transaction('rw',[agenda.items,agenda.moves,agenda.sales,agenda.entries,agenda.bills,agenda.bookings,agenda.audit],async()=>{
@@ -59,7 +62,7 @@ export async function sell(workspace:string,basket:{item:string;quantity:number}
   }
   const amount=natural.parse(subtotal-discount)
   if(paid>amount)throw Error('Recebimento maior que a venda.')
-  const sale={id,workspace,date,due,amount,cost,discount,lines}
+  const sale={id,workspace,date,due,amount,cost,discount,lines,parts:installments(amount,due,count)}
   await agenda.sales.add(sale)
   if(paid)await post(workspace,'sale',id,paid,id+'-recebido')
   await audit(workspace,'Venda',id,sale)

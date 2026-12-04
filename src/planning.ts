@@ -1,3 +1,4 @@
+import {unpaidParts,saleCharge} from './sale-adjustments'
 import type {Booking} from './schedule'
 import type {Sale} from './inventory'
 import {balance,type Bill,type Entry} from './accounts'
@@ -14,9 +15,10 @@ export function obligations(rows:Booking[],bills:Bill[],sales:Sale[],entries:Ent
   if(remaining)flows.push({date:bill.due,label:bill.description,amount:-remaining,kind:'A pagar'})
  }
  for(const sale of sales){
-  const remaining=sale.amount-entries.filter(e=>e.source==='sale' && e.origin===sale.id).reduce((n,e)=>n+e.amount,0)
-  if(remaining)flows.push({date:sale.due,label:sale.lines.map(l=>l.name).join(', '),amount:remaining,kind:'A receber'})
- }
+  const paid=entries.filter(e=>e.source==='sale' && e.origin===sale.id).reduce((n,e)=>n+e.amount,0)
+  const label=sale.lines.map(l=>l.name).join(', ')
+  for(const part of unpaidParts(sale,paid))flows.push({...part,label,kind:'A receber'})
+  if(paid>saleCharge(sale))flows.push({date:sale.due,label,amount:saleCharge(sale)-paid,kind:'Crédito'}) }
  return flows.sort((a,b)=>a.date.localeCompare(b.date))
 }
 export function project(opening:number,start:string,end:string,reserve:number,flows:Flow[]){

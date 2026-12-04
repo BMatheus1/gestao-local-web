@@ -1,3 +1,7 @@
+import {RegisterPanel} from './RegisterPanel'
+import {useRegister} from './use-register'
+import {SaleActions} from './SaleActions'
+import {convert} from './units'
 import {useEffect,useState,type FormEvent} from 'react'
 import {liveQuery} from 'dexie'
 import {Link} from 'react-router-dom'
@@ -9,6 +13,7 @@ import {Payment} from './Management'
 
 export default function Commerce({selling}:{selling:boolean}){
  const [workspace,setWorkspace]=useState('')
+ const records=useRegister(workspace)
  const [items,setItems]=useState<Item[]>([]),[sales,setSales]=useState<Sale[]>([]),[moves,setMoves]=useState<StockMove[]>([])
  const [message,notify]=useState('')
  const [lines,setLines]=useState([crypto.randomUUID()])
@@ -25,8 +30,8 @@ export default function Commerce({selling}:{selling:boolean}){
   const form=event.currentTarget,data=new FormData(form),field=(name:string)=>String(data.get(name)??'')
   try{
    if(form.getAttribute('name')==='item') await createItem(workspace,field('name'),field('unit'),field('use') as Item['use'],cents(field('price')),/^0([,.]0{1,3})?$/.test(field('minimum'))?0:quantity(field('minimum')),request)
-   else if(form.getAttribute('name')==='purchase')await purchase(workspace,field('item'),quantity(field('quantity')),cents(field('cost')),cents(field('paid')),field('due'),request)
-   else await sell(workspace,lines.map(key=>({item:field('item'+key),quantity:quantity(field('quantity'+key))})),cents(field('discount')),cents(field('paid')),field('due'),request)
+   else if(form.getAttribute('name')==='purchase')await purchase(workspace,field('item'),convert(quantity(field('quantity')),field('purchaseUnit'),items.find(i=>i.id===field('item'))?.unit??''),cents(field('cost')),cents(field('paid')),field('due'),request,field('supplier')||undefined)
+   else await sell(workspace,lines.map(key=>({item:field('item'+key),quantity:quantity(field('quantity'+key))})),cents(field('discount')),cents(field('paid')),field('due'),request,Number(field('parts')))
    form.reset();setLines([crypto.randomUUID()]);setRequest(crypto.randomUUID());notify('Operação registrada.')
   }catch(error){notify(error instanceof Error?error.message:'Falha na operação.')}
  }
@@ -42,14 +47,15 @@ export default function Commerce({selling}:{selling:boolean}){
  <section><h2>{selling?'Registrar venda':'Registrar compra'}</h2><form name={selling?'sale':'purchase'} onSubmit={submit}><fieldset>
  {selling?<>{lines.map(key=><div key={key}><label>Produto<select name={'item'+key} required>{options(items.filter(i=>i.use!=='Consumo interno'))}</select></label><label>Quantidade<input name={'quantity'+key} required defaultValue="1"/></label></div>)}
  <button type="button" onClick={()=>setLines([...lines,crypto.randomUUID()])}>Adicionar produto</button>
- <label>Desconto em reais<input name="discount" required defaultValue="0"/></label></>:<>
+ <label>Parcelas mensais<input name="parts" type="number" min="1" max="120" defaultValue="1" required/></label><label>Desconto em reais<input name="discount" required defaultValue="0"/></label></>:<>
  <label>Produto<select name="item" required>{options(items)}</select></label><label>Quantidade<input name="quantity" required/></label>
- <label>Custo total da compra<input name="cost" required/></label></>}
+ <label>Fornecedor<select name="supplier"><option value="">Sem fornecedor</option>{records.filter(r=>r.kind==="supplier" && r.state==="active").map(r=><option key={r.id} value={r.id}>{r.description}</option>)}</select></label><label>Unidade da compra (vazio usa a do item)<input name="purchaseUnit" placeholder="kg, g, L ou ml"/></label><label>Custo total da compra<input name="cost" required/></label></>}
  <label>{selling?'Recebido agora':'Pago agora'}<input name="paid" required defaultValue="0"/></label>
  <label>Vencimento<input name="due" type="date" required defaultValue={today()}/></label><button>{selling?'Efetivar venda':'Efetivar compra'}</button>
  </fieldset></form></section>
  {selling?<section><h2>Histórico de vendas</h2>{sales.map(s=><article key={s.id}><strong>{s.date} · {money(s.amount)}</strong>
- <p>{s.lines.map(l=>l.name+' × '+l.quantity/1000).join(', ')}</p><p>Custo {money(s.cost)} · Lucro bruto {money(s.amount-s.cost)} · Margem {s.amount?((s.amount-s.cost)*100/s.amount).toFixed(1):'0'}%</p>
- <Payment workspace={workspace} origin={s.id} source="sale" notify={notify}/></article>)}</section>:<section><h2>Movimentações</h2>{moves.map(m=><p key={m.id}>{m.date} · {m.origin} · {items.find(i=>i.id===m.item)?.name} · {m.quantity/1000}</p>)}</section>}
+ <p>{s.lines.map(l=>l.name+' × '+l.quantity/1000).join(', ')}</p><p>Na venda original · Custo {money(s.cost)} · Lucro bruto {money(s.amount-s.cost)} · Margem {s.amount?((s.amount-s.cost)*100/s.amount).toFixed(1):'0'}%</p>
+ <SaleActions sale={s} notify={notify}/><Payment workspace={workspace} origin={s.id} source="sale" notify={notify}/></article>)}</section>:<section><h2>Movimentações</h2>{moves.map(m=><p key={m.id}>{m.date} · {m.origin} · {items.find(i=>i.id===m.item)?.name} · {m.quantity/1000}</p>)}</section>}
+ {!selling && <RegisterPanel workspace={workspace} records={records} suppliers/>}
  <p role="status">{message}</p></>
 }
