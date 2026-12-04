@@ -3,14 +3,16 @@ import {agenda} from './database'
 import {sealBackup,openProtectedBackup} from './protected-backup'
 export {newRecoveryKey} from './protected-backup'
 export const tables=['names','bookings','entries','bills','audit','items','moves','sales'] as const
-export async function archive(workspace:string,key:string){
- const snapshot=await agenda.transaction('r',agenda.tables,async()=>{
+export async function snapshot(workspace:string){
+ return agenda.transaction('r',agenda.tables,async()=>{
   const identity=await agenda.establishments.get(workspace)
   if(!identity)throw Error('Estabelecimento indisponível.')
   const data=Object.fromEntries(await Promise.all(tables.map(async name=>[name,await agenda.table(name).where({workspace}).toArray()])))
   return {version:1,identity,data}
  })
- return sealBackup(snapshot,{version:1,businessId:workspace,revision:0,source:crypto.randomUUID()},key)
+}
+export async function archive(workspace:string,key:string){
+ return sealBackup(await snapshot(workspace),{version:1,businessId:workspace,revision:0,source:crypto.randomUUID()},key)
 }
 export async function inspectArchive(contents:string,workspace:string,key:string){
  const {data}=await openProtectedBackup(contents,workspace,key)

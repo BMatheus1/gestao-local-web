@@ -1,8 +1,23 @@
+import {restore,undoRestore} from './restore'
 import {useState} from 'react'
 import {archive,inspectArchive,newRecoveryKey} from './archive'
 import {identityRepository} from './identity'
 export default function BackupPanel(){
  const [key,setKey]=useState(''),[message,notify]=useState('')
+ const [selected,select]=useState<File>()
+ async function recover(previous:boolean){
+  try{
+   const identity=await identityRepository.read()
+   if(!identity)throw Error('Estabelecimento ausente.')
+   if(!window.confirm('Substituir os dados deste estabelecimento? A cópia anterior ficará protegida pela chave informada.'))return
+   if(previous)await undoRestore(identity.id,key)
+   else {
+    if(!selected || selected.size>68*1024*1024)throw Error('Selecione um arquivo válido.')
+    await restore(await selected.text(),identity.id,key)
+   }
+   window.location.reload()
+  }catch(error){notify('Restauração interrompida. '+String(error))}
+ }
  async function work(file?:File){
   try{
    const identity=await identityRepository.read()
@@ -17,6 +32,7 @@ export default function BackupPanel(){
  return <section><h2>Backup local</h2><button onClick={()=>setKey(newRecoveryKey())}>Gerar chave de recuperação</button>
  <label>Chave de recuperação<input autoComplete="off" value={key} onChange={e=>setKey(e.target.value)}/></label>
  <button onClick={()=>work()}>Exportar cópia criptografada</button>
- <label>Verificar arquivo de backup<input type="file" accept=".json" onChange={e=>{const file=e.target.files?.[0];if(file)void work(file)}}/></label>
+ <label>Verificar arquivo de backup<input type="file" accept=".json" onChange={e=>{const file=e.target.files?.[0];select(file);if(file)void work(file)}}/></label>
+ <button disabled={!selected} onClick={()=>recover(false)}>Restaurar arquivo selecionado</button><button onClick={()=>recover(true)}>Recuperar cópia anterior</button>
  <p role="status">{message}</p></section>
 }
