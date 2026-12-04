@@ -15,7 +15,7 @@ const shapes={
  audit:{id:num,at:str,action:str,origin:str,detail:z.string()},
  items:{id:str,name:str,quantity:n,value:n,price:n,minimum:n,unit:str,use:z.enum(['Consumo interno','Revenda','Uso misto'])},
  moves:{id:str,item:str,date,quantity:z.number().int().safe(),cost:n,origin:str},
- sales:{cancelled:z.boolean().optional(),allowance:n.optional(),tokens:z.array(str).optional(),adjustments:z.array(z.object({date,revenue:z.number().int().safe().nonpositive(),cost:z.number().int().safe().nonpositive()})).optional(),parts:z.array(z.object({date,amount:n})).optional(),id:str,date,due:date,amount:n,discount:n,cost:n,lines:z.array(z.object({item:str,name:str,quantity:num,cost:n,price:n,returned:n.optional()})).nonempty()}
+ sales:{clientId:num.optional(),method:z.string().optional(),notes:z.string().optional(),cancelled:z.boolean().optional(),allowance:n.optional(),tokens:z.array(str).optional(),adjustments:z.array(z.object({date,revenue:z.number().int().safe().nonpositive(),cost:z.number().int().safe().nonpositive()})).optional(),parts:z.array(z.object({date,amount:n})).optional(),id:str,date,due:date,amount:n,discount:n,cost:n,lines:z.array(z.object({item:str,name:str,quantity:num,cost:n,price:n,returned:n.optional()})).nonempty()}
 }
 export function validateSnapshot(raw:unknown,workspace:string){
  const source=z.object({version:z.union([z.literal(1),z.literal(2)]),identity:identitySchema.extend({id:z.literal(workspace)}),data:z.record(str,z.array(z.record(str,z.unknown())))}).parse(raw)
@@ -43,6 +43,7 @@ export function validateSnapshot(raw:unknown,workspace:string){
   for(const l of pricing.recipe)ref('items',l.item)
  }
  for(const sale of source.data.sales){
+  if(sale.clientId!==undefined && ref("names",sale.clientId).kind!=="client")throw Error("Cliente da venda inválido.")
   if(Number(sale.allowance??0)>Number(sale.amount))throw Error('Abatimento inválido.')
   if(sale.parts && (sale.parts as {amount:number}[]).reduce((n,p)=>n+p.amount,0)!==sale.amount)throw Error('Parcelas inconsistentes.')
   for(const l of sale.lines as {returned?:number;quantity:number}[])if((l.returned??0)>l.quantity)throw Error('Devolução inconsistente.')

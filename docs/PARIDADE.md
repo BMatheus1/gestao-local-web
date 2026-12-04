@@ -8,7 +8,7 @@ Referências conferidas: telas de agenda, cadastros, financeiro, materiais e rel
 | Atendimentos | Adaptados | Bloqueio e liberação de dia, remarcação, arquivamento, confirmação, conclusão, sinal, descontos e cobrança. Consumo da ficha exige confirmação. |
 | Clientes e serviços | Adaptados | Cadastro, edição, inativação, pesquisa, histórico de atendimento, custo da ficha e preço sugerido. |
 | Compras, materiais e fornecedores | Adaptados | Estoque a custo médio, conversão entre g/kg e ml/L, compras com fornecedor opcional, conta a pagar, consumo e ajuste físico com motivo. |
-| Vendas e devoluções | Implementados na web | Venda de múltiplos itens, parcelas mensais, abatimento, devolução física, estorno e cancelamento. As entradas físicas recuperam o custo histórico da venda. |
+| Vendas e devoluções | Implementados na web | Venda associada opcionalmente a cliente, consulta de compras no histórico do cliente, pesquisa de vendas, múltiplos itens, parcelas mensais, abatimento, devolução física, estorno e cancelamento. As entradas físicas recuperam o custo histórico da venda. |
 | Financeiro | Adaptado | Caixa, previsões, dívidas, créditos, contas a pagar, estornos, aportes, retiradas e pró-labore. Conciliação bancária e repasses de cartão permanecem fora da cobertura. |
 | Planejamento e metas | Implementados na web | Planos editáveis e arquiváveis, conversão confirmada em conta a pagar, reserva persistente, meta mensal, cenários cronológicos e primeira insuficiência. |
 | Fechamento e relatórios | Adaptados | Demonstrativo gerencial recalculado, período livre ou mês, PDF, Excel e CSV. Posições em aberto e estoque são identificados como atuais. |
@@ -19,9 +19,9 @@ Referências conferidas: telas de agenda, cadastros, financeiro, materiais e rel
 
 ## Dados e migrações
 
-O banco operacional migra de modo aditivo até a versão 6. A versão 5 armazena o ponto de recuperação e a versão 6 acrescenta os planos, metas, reservas, fornecedores e dias bloqueados. Backups v1 são aceitos com a nova coleção vazia. Backups v2 incluem os novos registros. O arquivo exportado não inclui a chave de recuperação.
+O banco operacional migra de modo aditivo até a versão 7. A versão 5 armazena o ponto de recuperação e a versão 6 acrescenta os planos, metas, reservas, fornecedores e dias bloqueados. A versão 7 atribui UUIDs a cadastros, horários e histórico legados, preservando as chaves numéricas locais. Backups v1 são aceitos com a nova coleção vazia. Backups v2 incluem os novos registros. O arquivo exportado não inclui a chave de recuperação.
 
-As transações locais preservam históricos e vínculos por estabelecimento. A implantação remota requer mapear IDs numéricos legados por estabelecimento e dispositivo, estabelecer revisões para todas as entidades sincronizadas e implementar arbitragem de conflitos no servidor. A validação local cobre janelas da mesma origem.
+As transações locais preservam históricos e vínculos por estabelecimento. A implantação remota requer resolver referências locais usando os UUIDs durante a transferência, estabelecer revisões para todas as entidades sincronizadas e implementar arbitragem de conflitos no servidor. A validação local cobre janelas da mesma origem.
 
 ## Limites da homologação
 

@@ -7,10 +7,14 @@ try{
  await expect(page).toHaveTitle('Gestão Local')
  const label=name=>page.getByLabel(name,{exact:true})
  const click=name=>page.getByRole('button',{name,exact:true}).click()
- const visit=name=>page.getByRole('link',{name,exact:true}).click()
+ const visit=async name=>{await page.getByRole('link',{name,exact:true}).click();await expect(page.getByRole('heading',{name,exact:true,level:1})).toBeVisible()}
  await label('Nome do estabelecimento').fill('Teste de estoque')
  await click('Salvar identidade')
  await expect(page.getByText('Identidade salva neste dispositivo.')).toBeVisible()
+ await visit('Clientes')
+ await label('Nome').fill('Cliente da venda de teste')
+ await click('Salvar')
+ await expect(page.getByText('Cliente da venda de teste',{exact:true})).toBeVisible()
  await visit('Estoque')
  await label('Nome').fill('Sérum')
  await label('Preço por unidade').fill('10,00')
@@ -23,6 +27,7 @@ try{
  await expect(page.getByText(/20 un · R\$\s*60,00/)).toBeVisible()
  await visit('Vendas')
  await label('Quantidade').fill('5')
+ await page.locator('select[name=client]').selectOption({label:'Cliente da venda de teste'})
  await label('Recebido agora').fill('50')
  await click('Efetivar venda')
  await expect(page.getByText(/Lucro bruto R\$\s*35,00 · Margem 70.0%/)).toBeVisible()
@@ -53,5 +58,9 @@ try{
   await click('Exportar '+format)
   if(await (await download).failure())throw Error('Falha ao baixar '+format)
  }
+ await visit('Clientes')
+ await click('Editar')
+ await expect(page.getByRole('heading',{name:'Histórico do cliente'})).toBeVisible()
+ await expect(page.getByText(/Sérum · Cancelada/)).toBeVisible()
  console.log('Cenário integrado de estoque, venda e caixa aprovado no Edge.')
 }finally{await browser.close()}

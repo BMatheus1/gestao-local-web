@@ -13,9 +13,13 @@ it('preserva registros v1 e liquida um atendimento por etapas sem duplicidade',a
  await saveBooking('a',data)
  const get=async()=>(await agenda.bookings.toArray())[0]
  expect((await get()).client_id).toBe(12)
+ expect((await agenda.names.get(12))?.globalId).toMatch(/^[0-9a-f-]{36}$/)
+ const stable=(await get()).globalId
+ expect(stable).toMatch(/^[0-9a-f-]{36}$/)
  await expect(saveBooking('a',data)).rejects.toThrow('intervalo')
  await saveBooking('a',{...data,status:'Confirmado'},await get())
  await saveBooking('a',{...data,status:'Confirmado'},await get())
+ expect((await get()).globalId).toBe(stable)
  const snapshot=async()=>balance(await get(),await agenda.entries.toArray())
  expect((await snapshot()).forecast).toBe(15000)
  const id=(await get()).id

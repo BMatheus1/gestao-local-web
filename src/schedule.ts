@@ -16,8 +16,8 @@ const inputSchema = z.object({
   price: z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
 })
 export type BookingInput = z.infer<typeof inputSchema>
-export type Booking = Appointment & { workspace: string; revision: number; materialCost?:number; original?:number; discount?:Discount }
-export type Contact = { id?: number; workspace: string; kind: string; name: string; pricing?:import("./pricing").Pricing; birthday?:string; category?:string; cost?:number; phone?:string; email?:string; duration?:number; price?:number; notes?:string; inactive?:boolean; revision?:number }
+export type Booking = Appointment & { globalId?:string; workspace: string; revision: number; materialCost?:number; original?:number; discount?:Discount }
+export type Contact = {globalId?:string; id?: number; workspace: string; kind: string; name: string; pricing?:import("./pricing").Pricing; birthday?:string; category?:string; cost?:number; phone?:string; email?:string; duration?:number; price?:number; notes?:string; inactive?:boolean; revision?:number }
 
 async function resolveName(workspace: string, kind: string, name: string) {
   const existing = await agenda.names.where({workspace, kind, name}).first()
@@ -41,7 +41,7 @@ export async function saveBooking(workspace: string, input: BookingInput, previo
       throw new Error('Já existe um atendimento neste intervalo.')
     }
     const id = await agenda.bookings.put({
-      ...(previous ? {id:previous.id,materialCost:previous.materialCost} : {}), workspace, start: data.start,
+      ...(previous ? {id:previous.id,globalId:previous.globalId,materialCost:previous.materialCost} : {}), workspace, start: data.start,
       duration:data.duration, original:data.price, discount:data.discount, price:data.price-discountAmount(data.price,data.discount), notes:data.notes ?? previous?.notes ?? '',
       status:data.status ?? previous?.status ?? 'Agendado', revision:(previous?.revision ?? 0)+1,
       client_id:await resolveName(workspace,'client',data.client),

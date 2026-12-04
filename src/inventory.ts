@@ -1,3 +1,4 @@
+import {discountAmount,type Discount} from './discount'
 import {installments} from './sale-adjustments'
 import { z } from 'zod'
 import { agenda } from './schedule'
@@ -6,7 +7,8 @@ import { today } from './domain'
 
 export type Item = {id:string;workspace:string;name:string;unit:string;use:'Revenda'|'Consumo interno'|'Uso misto';price:number;minimum:number;quantity:number;value:number}
 type Line = {returned?:number;item:string;name:string;quantity:number;price:number;cost:number}
-export type Sale = {adjustments?:{date:string;revenue:number;cost:number}[];cancelled?:boolean;allowance?:number;tokens?:string[];parts?:{date:string;amount:number}[];id:string;workspace:string;date:string;due:string;amount:number;cost:number;discount:number;lines:Line[]}
+type SaleDetails={clientId?:number;method?:string;notes?:string}
+export type Sale = SaleDetails & {requestSignature?:string;discountSpec?:Discount;adjustments?:{date:string;revenue:number;cost:number}[];cancelled?:boolean;allowance?:number;tokens?:string[];parts?:{date:string;amount:number}[];id:string;workspace:string;date:string;due:string;amount:number;cost:number;discount:number;lines:Line[]}
 export type StockMove = {id:string;workspace:string;item:string;date:string;quantity:number;cost:number;origin:string}
 const natural=z.number().int().nonnegative().safe()
 const positive=natural.positive()
@@ -42,12 +44,21 @@ export async function purchase(workspace:string,itemId:string,quantity:number,co
   await audit(workspace,'Compra',id,bill)
  })
 }
-export async function sell(workspace:string,basket:{item:string;quantity:number}[],discount:number,paid:number,due:string,id:string,count=1){
- z.uuid().parse(id);z.iso.date().parse(due);natural.parse(discount);natural.parse(paid)
+export async function sell(workspace:string,basket:{item:string;quantity:number}[],discount:number|Discount,paid:number,due:string,id:string,count=1,details:SaleDetails={}){
+ z.uuid().parse(id);z.iso.date().parse(due);natural.parse(paid)
  if(!basket.length || new Set(basket.map(l=>l.item)).size!==basket.length)throw Error('Revise os itens da venda.')
- await agenda.transaction('rw',[agenda.items,agenda.moves,agenda.sales,agenda.entries,agenda.bills,agenda.bookings,agenda.audit],async()=>{
+ await agenda.transaction('rw',[agenda.names,agenda.items,agenda.moves,agenda.sales,agenda.entries,agenda.bills,agenda.bookings,agenda.audit],async()=>{
   const existing=await agenda.sales.get(id)
-  if(existing){if(existing.workspace!==workspace)throw Error('Origem inválida.');return}
+  const discountSpec:Discount=typeof discount==='number'?{mode:'reais',value:discount,reason:''}:discount
+  const requestSignature=JSON.stringify([workspace,basket.map(l=>[l.item,l.quantity]),discountSpec.mode,discountSpec.value,discountSpec.reason,paid,due,count,details.clientId??null,details.method??'',details.notes??''])
+  if(existing){
+   if(existing.workspace!==workspace || (existing.requestSignature && existing.requestSignature!==requestSignature))throw Error('Identificador já utilizado para outra venda.')
+   return
+  }
+  if(details.clientId!==undefined){
+   const client=await agenda.names.get(details.clientId)
+   if(!client || client.workspace!==workspace || client.kind!=='client' || client.inactive)throw Error('Cliente indisponível.')
+  }
   const date=today(),lines:Line[]=[]
   let subtotal=0,cost=0
   for(const line of basket){
@@ -60,9 +71,10 @@ export async function sell(workspace:string,basket:{item:string;quantity:number}
    await agenda.items.update(item.id,{quantity:item.quantity-line.quantity,value:item.value-historical})
    await agenda.moves.add({id:id+'-'+item.id,workspace,item:item.id,date,quantity:-line.quantity,cost:historical,origin:'Venda'})
   }
-  const amount=natural.parse(subtotal-discount)
+  const reduction=discountAmount(subtotal,discountSpec)
+  const amount=natural.parse(subtotal-reduction)
   if(paid>amount)throw Error('Recebimento maior que a venda.')
-  const sale={id,workspace,date,due,amount,cost,discount,lines,parts:installments(amount,due,count)}
+  const sale={clientId:details.clientId,method:details.method?.trim(),notes:details.notes?.trim(),id,workspace,date,due,amount,cost,discount:reduction,discountSpec,requestSignature,lines,parts:installments(amount,due,count)}
   await agenda.sales.add(sale)
   if(paid)await post(workspace,'sale',id,paid,id+'-recebido')
   await audit(workspace,'Venda',id,sale)
