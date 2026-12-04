@@ -2,6 +2,7 @@ import {chromium,expect} from '@playwright/test'
 const browser=await chromium.launch({channel:'msedge'})
 try{
  const page=await browser.newPage({viewport:{width:390,height:844}})
+ page.on('pageerror',err=>console.error(err.message))
  await page.goto('http://127.0.0.1:46382/configuracoes')
  await expect(page).toHaveTitle('Gestão Local')
  const label=name=>page.getByLabel(name,{exact:true})
@@ -29,5 +30,28 @@ try{
  await expect(page.getByText(/15 un · R\$\s*45,00/)).toBeVisible()
  await visit('Financeiro')
  await expect(page.locator('.metrics > div').filter({hasText:'Saldo disponível'})).toContainText('-R$ 10,00')
+ page.on('dialog',d=>d.accept())
+ await visit('Vendas')
+ await page.getByText('Ajustes da venda',{exact:true}).click()
+ await label('Quantidade devolvida').fill('2')
+ await label('Abatimento financeiro em reais').fill('20')
+ await click('Registrar devolução física')
+ await expect(page.getByText(/Total exigível R\$\s*30,00/)).toBeVisible()
+ await click('Cancelar venda')
+ await expect(page.getByText(/Cancelada · Total exigível/)).toBeVisible()
+ await visit('Estoque')
+ await expect(page.getByText(/17 un · R\$\s*51,00/)).toBeVisible()
+ await visit('Financeiro')
+
+ await page.getByRole('combobox',{name:/Tipo de registro/}).selectOption('aporte')
+ await label('Valor do registro').fill('100')
+ await click('Salvar registro')
+ await expect(page.locator('.metrics > div').filter({hasText:'Saldo disponível'})).toContainText('R$ 90,00')
+ await page.getByText('Fechamento e relatórios gerenciais',{exact:true}).click()
+ for(const format of ['PDF','Excel','CSV']){
+  const download=page.waitForEvent('download')
+  await click('Exportar '+format)
+  if(await (await download).failure())throw Error('Falha ao baixar '+format)
+ }
  console.log('Cenário integrado de estoque, venda e caixa aprovado no Edge.')
 }finally{await browser.close()}

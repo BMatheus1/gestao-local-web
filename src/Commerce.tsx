@@ -1,3 +1,4 @@
+import {stockAdjustment} from './stock-adjust'
 import {RegisterPanel} from './RegisterPanel'
 import {useRegister} from './use-register'
 import {SaleActions} from './SaleActions'
@@ -30,6 +31,7 @@ export default function Commerce({selling}:{selling:boolean}){
   const form=event.currentTarget,data=new FormData(form),field=(name:string)=>String(data.get(name)??'')
   try{
    if(form.getAttribute('name')==='item') await createItem(workspace,field('name'),field('unit'),field('use') as Item['use'],cents(field('price')),/^0([,.]0{1,3})?$/.test(field('minimum'))?0:quantity(field('minimum')),request)
+   else if(form.getAttribute('name')==='adjust')await stockAdjustment(workspace,field('item'),quantity(field('qty'))*(field('direction')==='out'?-1:1),cents(field('cost')),field('reason'),request)
    else if(form.getAttribute('name')==='purchase')await purchase(workspace,field('item'),convert(quantity(field('quantity')),field('purchaseUnit'),items.find(i=>i.id===field('item'))?.unit??''),cents(field('cost')),cents(field('paid')),field('due'),request,field('supplier')||undefined)
    else await sell(workspace,lines.map(key=>({item:field('item'+key),quantity:quantity(field('quantity'+key))})),cents(field('discount')),cents(field('paid')),field('due'),request,Number(field('parts')))
    form.reset();setLines([crypto.randomUUID()]);setRequest(crypto.randomUUID());notify('Operação registrada.')
@@ -56,6 +58,7 @@ export default function Commerce({selling}:{selling:boolean}){
  {selling?<section><h2>Histórico de vendas</h2>{sales.map(s=><article key={s.id}><strong>{s.date} · {money(s.amount)}</strong>
  <p>{s.lines.map(l=>l.name+' × '+l.quantity/1000).join(', ')}</p><p>Na venda original · Custo {money(s.cost)} · Lucro bruto {money(s.amount-s.cost)} · Margem {s.amount?((s.amount-s.cost)*100/s.amount).toFixed(1):'0'}%</p>
  <SaleActions sale={s} notify={notify}/><Payment workspace={workspace} origin={s.id} source="sale" notify={notify}/></article>)}</section>:<section><h2>Movimentações</h2>{moves.map(m=><p key={m.id}>{m.date} · {m.origin} · {items.find(i=>i.id===m.item)?.name} · {m.quantity/1000}</p>)}</section>}
+ {!selling && <details><summary>Ajustar inventário</summary><form name="adjust" onSubmit={submit}><fieldset><label>Item do ajuste<select name="item" required>{options(items)}</select></label><label>Direção<select name="direction"><option value="out">Saída por perda ou descarte</option><option value="in">Entrada por ajuste</option></select></label><label>Quantidade do ajuste<input name="qty" required/></label><label>Custo total da entrada<input name="cost" defaultValue="0"/></label><label>Motivo do ajuste<input name="reason" required/></label><button>Registrar ajuste</button></fieldset></form></details>}
  {!selling && <RegisterPanel workspace={workspace} records={records} suppliers/>}
  <p role="status">{message}</p></>
 }

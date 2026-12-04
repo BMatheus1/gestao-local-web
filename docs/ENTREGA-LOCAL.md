@@ -10,8 +10,8 @@ Use pnpm install --frozen-lockfile e pnpm build. Inicie a prévia com pnpm previ
 2. Em Estoque, cadastre um item para revenda com preço de R$ 10. Compre 20 unidades por R$ 60 e registre R$ 60 pagos.
 3. Em Vendas, venda 5 unidades e receba R$ 50. Confira lucro de R$ 35, margem de 70%, saldo físico de 15 unidades e valor restante de R$ 45. O efeito conjunto no caixa é de menos R$ 10.
 4. Para precificar um serviço, registre a compra de um material de uso interno ou misto. Em Serviços, edite o cadastro, informe quantidades, valor da hora, taxas, custos indiretos e margem. Salve a ficha. Após concluir um atendimento, registre o consumo na seção Atendimentos do Financeiro.
-5. Em Financeiro, confira vencimentos e simule gastos. O cenário conservador exclui entradas pendentes. A simulação e a reserva informada nessa tela duram enquanto o módulo está aberto.
-6. Em Configurações, gere uma chave de recuperação, guarde-a e exporte a cópia cifrada. Use Verificar arquivo de backup para autenticar e conferir suas tabelas. A restauração transacional com cópia anterior permanece pendente.
+5. Em Financeiro, confira vencimentos e simule gastos. O cenário conservador exclui entradas pendentes. A simulação avulsa dura enquanto o módulo está aberto. Em Planos, metas e capital, salve o gasto ou a reserva para reutilizá-los após recarregar.
+6. Em Configurações, gere uma chave de recuperação, guarde-a e exporte a cópia cifrada. Use Verificar arquivo de backup para autenticar e conferir suas tabelas. Use Restaurar arquivo selecionado para substituir os dados deste estabelecimento após confirmação. Use Recuperar cópia anterior com a chave da restauração para voltar ao estado anterior.
 
 ## Persistência e integridade
 
@@ -19,7 +19,7 @@ O IndexedDB operacional usa migrações aditivas. A v3 inclui itens, movimentos 
 
 ## Verificações
 
-Execute pnpm test, node verify-flow.mjs, node verify-commerce.mjs e node verify-offline.mjs. O último teste verifica quatro rotas offline no Edge nas larguras 360, 390, 768, 1024, 1366 e 1920 px, inclusive recarga. Instalação em iOS e Android e atualização entre duas versões em dispositivo real continuam pendentes.
+Execute pnpm test, node verify-flow.mjs, node verify-commerce.mjs, node verify-restore.mjs e node verify-offline.mjs. O último teste verifica quatro rotas offline no Edge nas larguras 360, 390, 768, 1024, 1366 e 1920 px, inclusive recarga. Instalação em iOS e Android e atualização entre duas versões em dispositivo real continuam pendentes.
 
 ## Preparação para hospedagem
 

@@ -1,20 +1,30 @@
-# Paridade funcional local
+# Paridade funcional do Gestão Local
 
-| Funcionalidade de referência | Estado no Gestão Local | Cobertura e diferença |
+Referências conferidas: telas de agenda, cadastros, financeiro, materiais e relatórios do Pri Beauty Financeiro, sua auditoria financeira e a matriz do Gestão Local no commit b8ffc55. O fluxo local usa React, Dexie e transações do IndexedDB.
+
+| Área | Estado | Comportamento disponível |
 |---|---|---|
-| Calendário diário, semanal e mensal | Reaproveitada integralmente como componente | AgendaCalendar, navegação e cálculo de intervalos |
-| Formatação e entrada brasileira de moeda e quantidade | Reaproveitada integralmente | domain.ts e testes originais |
-| Agenda e atendimentos | Reaproveitada parcialmente | Calendário original, cadastros locais, confirmação, conclusão, remarcação, arquivamento e recebimento. Desconto discriminado e consumo manual de ficha disponíveis. Bloqueio de dias pendente |
-| Clientes e serviços | Reaproveitada parcialmente | IDs compatíveis com a agenda, pesquisa, edição, inativação, contato, preço, duração, custo estimado e histórico de atendimento. Ficha técnica local com custo proporcional, taxas e margem |
-| Pagamentos e pendências | Necessita adaptação, em andamento | Motor local em centavos, pagamento parcial, estorno e crédito por redução de preço. Faltam taxas por meio e conciliação |
-| Despesas, compras e investimentos | Reaproveitada parcialmente no comportamento | Despesas independentes, vencimentos, parcelas e recorrência mensal. Compra integrada ao financeiro e ao custo do estoque |
-| Indicadores e relatórios | Reaproveitada parcialmente | Caixa, previsão, dívida, pendências, projeção simples e movimentação do período. Gráficos, exportações e fechamento pendentes |
-| Estoque, fornecedores, consumo, correções e custo histórico | Parcial | Compras, vendas, consumo e custo médio. Fornecedores, ajustes físicos e devoluções pendentes |
-| Metas, retiradas e aportes | Ainda não implementada | Exigem classificação financeira específica |
-| Configuração de marca | Reaproveitada parcialmente | Nome, contato, temas, paletas, contraste, logo e destaque. Identidade em documentos pendente |
-| Histórico de operações | Reaproveitada parcialmente | Cadastros, agenda, despesas e pagamentos gravam auditoria. Consulta global detalhada pendente |
-| Segurança e cópias SQLCipher/Tauri | Incompatível com navegador na implementação original | Requer restauração, criptografia e autenticação próprias da web |
-| Executável Windows e IPC | Desnecessária para o MVP web | Distribuição web/PWA priorizada |
-| Vendas de revenda, projeção conservadora por data | Parcial | Venda de múltiplos itens e projeções datadas disponíveis. Faltam devoluções, parcelamento de vendas e planos persistentes |
+| Calendário e moeda | Reaproveitados | Calendário original, visualizações diária, semanal e mensal, máscaras de valores e quantidades. |
+| Atendimentos | Adaptados | Bloqueio e liberação de dia, remarcação, arquivamento, confirmação, conclusão, sinal, descontos e cobrança. Consumo da ficha exige confirmação. |
+| Clientes e serviços | Adaptados | Cadastro, edição, inativação, pesquisa, histórico de atendimento, custo da ficha e preço sugerido. |
+| Compras, materiais e fornecedores | Adaptados | Estoque a custo médio, conversão entre g/kg e ml/L, compras com fornecedor opcional, conta a pagar, consumo e ajuste físico com motivo. |
+| Vendas e devoluções | Implementados na web | Venda de múltiplos itens, parcelas mensais, abatimento, devolução física, estorno e cancelamento. As entradas físicas recuperam o custo histórico da venda. |
+| Financeiro | Adaptado | Caixa, previsões, dívidas, créditos, contas a pagar, estornos, aportes, retiradas e pró-labore. Conciliação bancária e repasses de cartão permanecem fora da cobertura. |
+| Planejamento e metas | Implementados na web | Planos editáveis e arquiváveis, conversão confirmada em conta a pagar, reserva persistente, meta mensal, cenários cronológicos e primeira insuficiência. |
+| Fechamento e relatórios | Adaptados | Demonstrativo gerencial recalculado, período livre ou mês, PDF, Excel e CSV. Posições em aberto e estoque são identificados como atuais. |
+| Personalização | Adaptada | Nome, logo, tema, cor acessível e contato. O relatório identifica o estabelecimento e o período. |
+| Auditoria e recuperação | Adaptadas | Histórico consultável, backup cifrado versionado, restauração transacional por estabelecimento, cópia anterior cifrada e recuperação. |
+| Windows/SQLCipher | Incompatível diretamente com navegador | Importação dos backups nativos exige conversor separado. O teste de restauração cobre o formato do Gestão Local. |
+| Nuvem | Próxima etapa | Autenticação, RLS, sincronização, validação remota e Google Drive aguardam implementação e homologação. |
 
-A identidade foi consolidada no banco operacional na versão 4. Consulte [validação e limitações](ENTREGA-LOCAL.md).
+## Dados e migrações
+
+O banco operacional migra de modo aditivo até a versão 6. A versão 5 armazena o ponto de recuperação e a versão 6 acrescenta os planos, metas, reservas, fornecedores e dias bloqueados. Backups v1 são aceitos com a nova coleção vazia. Backups v2 incluem os novos registros. O arquivo exportado não inclui a chave de recuperação.
+
+As transações locais preservam históricos e vínculos por estabelecimento. A implantação remota requer mapear IDs numéricos legados por estabelecimento e dispositivo, estabelecer revisões para todas as entidades sincronizadas e implementar arbitragem de conflitos no servidor. A validação local cobre janelas da mesma origem.
+
+## Limites da homologação
+
+O fechamento é um relatório gerencial recalculável, sem bloqueio contábil do mês. O cancelamento preserva o dinheiro recebido como crédito até um estorno explícito. A devolução física informa separadamente o abatimento comercial. O cadastro de fornecedores aceita arquivamento. A recuperação automática guarda o estado imediatamente anterior à última restauração bem-sucedida. A chave usada nessa operação é necessária para recuperá-lo.
+
+Testes reproduzíveis: pnpm test, pnpm build e, com a prévia na porta 46382, node verify-flow.mjs, node verify-commerce.mjs, node verify-restore.mjs e node verify-offline.mjs. Os testes usam dados isolados. A instalação em dispositivos Android/iOS físicos permanece para homologação.

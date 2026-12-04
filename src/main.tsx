@@ -22,6 +22,7 @@ function App() {
   const [draft, setDraft] = useState<Identity>(empty)
   const [ready, setReady] = useState(false)
   const [status, setStatus] = useState('')
+  const [menuOpen,setMenuOpen]=useState(true)
   const [online, setOnline] = useState(navigator.onLine)
 
   useEffect(() => {
@@ -65,7 +66,7 @@ function App() {
       {identity.logo && <img className="business-logo" src={identity.logo} alt={identity.name}/>}
       <span className="brand">{brand.name}</span>
       <strong>{identity.name || 'Seu estabelecimento'}</strong>
-      <nav aria-label="Navegação principal">
+      <button aria-controls="menu-principal" aria-expanded={menuOpen} onClick={()=>setMenuOpen(!menuOpen)}>{menuOpen?"Recolher menu":"Abrir menu"}</button><nav id="menu-principal" hidden={!menuOpen} aria-label="Navegação principal">
         <NavLink to="/" end>Visão geral</NavLink>
         <NavLink to="/clientes">Clientes</NavLink><NavLink to="/servicos">Serviços</NavLink><NavLink to="/financeiro">Financeiro</NavLink><NavLink to="/estoque">Estoque</NavLink><NavLink to="/vendas">Vendas</NavLink><NavLink to="/agenda">Agenda</NavLink><NavLink to="/configuracoes">Configurações</NavLink>
       </nav>
