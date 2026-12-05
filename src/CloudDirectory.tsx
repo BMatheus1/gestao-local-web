@@ -1,3 +1,7 @@
+import Shell from "./Shell";
+import { useLocation, NavLink } from "react-router-dom";
+import { money } from "./domain";
+import type { ReactNode } from "react";
 import CloudRegister from "./CloudRegister";
 import CloudIdentity from "./CloudIdentity";
 import { themeStyle, themes } from "./themes";
@@ -18,6 +22,8 @@ export default function CloudDirectory({
   workspace,
   name,
   editable,
+  profile,
+  settings,
 }: {
   client: SupabaseClient;
   url: string;
@@ -25,7 +31,12 @@ export default function CloudDirectory({
   workspace: string;
   name: string;
   editable: boolean;
+  profile: ReactNode;
+  settings: ReactNode;
 }) {
+  const page = useLocation().pathname.replace(/\/$/, "") || "/";
+  const directory = page === "/clientes" || page === "/servicos",
+    kind = page === "/servicos" ? "service" : "client";
   const db = useMemo(
     () => new CloudCache(url, user, workspace),
     [url, user, workspace],
@@ -116,7 +127,7 @@ export default function CloudDirectory({
     const form = e.currentTarget,
       f = new FormData(form);
     const kind = String(f.get("kind"));
-    const base = edit;
+    const base = edit?.body?.kind === kind ? edit : undefined;
     try {
       await db.enqueue({
         collection: "names",
@@ -137,8 +148,11 @@ export default function CloudDirectory({
   const identity = records.find((r) => r.collection === "identity");
   const preset = themes.find((t) => t.id === identity?.body?.palette);
   return (
-    <section
-      style={themeStyle({
+    <Shell
+      name={identity?.body?.name ?? name}
+      logo={identity?.body?.logo}
+      profile={profile}
+      colors={themeStyle({
         theme_id:
           preset?.id ??
           (identity?.body?.theme === "dark"
@@ -147,18 +161,83 @@ export default function CloudDirectory({
         primary: identity?.body?.accent ?? preset?.primary ?? "#173c36",
         secondary: preset?.secondary ?? "#475467",
       })}
-      data-theme={identity?.body?.theme}
+      theme={identity?.body?.theme}
     >
-      {identity?.body?.logo && (
-        <img className="business-logo" alt="" src={identity.body.logo} />
-      )}
       <h1>
-        {records.find((r) => r.collection === "identity")?.body?.name ?? name}
+        {{
+          "/": identity?.body?.name ?? name,
+          "/clientes": "Clientes",
+          "/servicos": "Serviços",
+          "/agenda": "Agenda",
+          "/estoque": "Estoque",
+          "/financeiro": "Financeiro",
+          "/vendas": "Vendas",
+          "/configuracoes": "Configurações",
+        }[page] ?? "Página não encontrada"}
       </h1>
+      {page === "/" && (
+        <div className="dash-metrics">
+          {[
+            [
+              "A receber",
+              "/financeiro",
+              money(
+                records
+                  .filter(
+                    (r) =>
+                      ["sales", "bookings"].includes(r.collection) &&
+                      r.body &&
+                      ![
+                        "Cancelado",
+                        "Arquivado",
+                        "Não compareceu",
+                        "Agendado",
+                      ].includes(r.body.status ?? ""),
+                  )
+                  .reduce(
+                    (n, r) =>
+                      n +
+                      Math.max(0, (r.body!.amount ?? 0) - (r.body!.paid ?? 0)),
+                    0,
+                  ),
+              ),
+            ],
+            [
+              "A pagar",
+              "/financeiro",
+              money(
+                records
+                  .filter((r) => r.collection === "bills" && r.body)
+                  .reduce(
+                    (n, r) =>
+                      n +
+                      Math.max(0, (r.body!.amount ?? 0) - (r.body!.paid ?? 0)),
+                    0,
+                  ),
+              ),
+            ],
+            [
+              "Clientes",
+              "/clientes",
+              String(
+                records.filter(
+                  (r) => r.collection === "names" && r.body?.kind === "client",
+                ).length,
+              ),
+            ],
+          ].map(([label, to, value]) => (
+            <NavLink key={label} to={to}>
+              <span>{label}</span>
+              <strong>{value}</strong>
+            </NavLink>
+          ))}
+        </div>
+      )}
+      {page === "/configuracoes" && settings}
       <p role="status">
         {status} · Fila: {pending.length}
       </p>
-      {editable && (
+      {editable && page === "/configuracoes" && (
         <CloudIdentity
           key={identity?.revision ?? 0}
           entity={identity}
@@ -167,61 +246,55 @@ export default function CloudDirectory({
           changed={() => refresh((t) => t + 1)}
         />
       )}
-      {editable && (
-        <form key={edit?.id ?? "novo"} onSubmit={save}>
+      {editable && directory && (
+        <form key={page + (edit?.id ?? "novo")} onSubmit={save}>
           <fieldset>
-            <label>
-              Tipo
-              <select name="kind" defaultValue={edit?.body?.kind ?? "client"}>
-                {(edit ? [edit.body!.kind!] : ["client", "service"]).map(
-                  (k) => (
-                    <option key={k} value={k}>
-                      {k === "client" ? "Cliente" : "Serviço"}
-                    </option>
-                  ),
-                )}
-              </select>
-            </label>
+            <input type="hidden" name="kind" value={kind} />
             <label>
               Nome
               <input
                 name="name"
                 required
                 maxLength={100}
-                defaultValue={edit?.body?.name}
+                defaultValue={edit?.body?.kind === kind ? edit.body.name : ""}
               />
             </label>
             <button>Salvar cadastro</button>
           </fieldset>
         </form>
       )}
-      {records
-        .filter((r) => r.body && r.collection === "names")
-        .map((r) => (
-          <article key={r.collection + r.id}>
-            <strong>{r.body!.name}</strong>{" "}
-            {editable && (
-              <>
-                <button onClick={() => setEdit(r)}>Editar</button>
-                {r.collection === "names" && (
-                  <button
-                    onClick={async () => {
-                      if (!confirm("Arquivar este cadastro?")) return;
-                      try {
-                        await db.enqueue({ ...r, body: null });
-                        refresh((t) => t + 1);
-                      } catch {
-                        notify("Registro com alteração pendente.");
-                      }
-                    }}
-                  >
-                    Arquivar
-                  </button>
-                )}
-              </>
-            )}
-          </article>
-        ))}
+      {directory &&
+        !records.some(
+          (r) => r.collection === "names" && r.body?.kind === kind,
+        ) && <p>Nenhum cadastro nesta lista.</p>}
+      {directory &&
+        records
+          .filter((r) => r.body?.kind === kind && r.collection === "names")
+          .map((r) => (
+            <article key={r.collection + r.id}>
+              <strong>{r.body!.name}</strong>{" "}
+              {editable && (
+                <>
+                  <button onClick={() => setEdit(r)}>Editar</button>
+                  {r.collection === "names" && (
+                    <button
+                      onClick={async () => {
+                        if (!confirm("Arquivar este cadastro?")) return;
+                        try {
+                          await db.enqueue({ ...r, body: null });
+                          refresh((t) => t + 1);
+                        } catch {
+                          notify("Registro com alteração pendente.");
+                        }
+                      }}
+                    >
+                      Arquivar
+                    </button>
+                  )}
+                </>
+              )}
+            </article>
+          ))}
       {pending
         .filter((p) => p.conflict)
         .map((p) => (
@@ -249,19 +322,27 @@ export default function CloudDirectory({
             </button>
           </article>
         ))}
-      <CloudRegister
-        db={db}
-        records={records}
-        editable={editable}
-        changed={() => refresh((t) => t + 1)}
-      />
-      <CloudFinance
-        records={records}
-        db={db}
-        editable={editable}
-        changed={() => refresh((t) => t + 1)}
-      />
+      {page === "/financeiro" && (
+        <CloudRegister
+          db={db}
+          records={records}
+          editable={editable}
+          changed={() => refresh((t) => t + 1)}
+        />
+      )}
+      {["/financeiro", "/estoque", "/vendas", "/servicos", "/agenda"].includes(
+        page,
+      ) && (
+        <CloudFinance
+          key={page}
+          page={page}
+          records={records}
+          db={db}
+          editable={editable}
+          changed={() => refresh((t) => t + 1)}
+        />
+      )}
       <button onClick={() => refresh((t) => t + 1)}>Sincronizar agora</button>
-    </section>
+    </Shell>
   );
 }

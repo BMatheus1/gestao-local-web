@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { resolve, sep, extname } from "node:path";
 import { once } from "node:events";
 import { chromium, expect } from "@playwright/test";
-const root = resolve("dist");
+const root = resolve("dist-demo");
 let version = 1;
 const types = {
   ".js": "text/javascript",

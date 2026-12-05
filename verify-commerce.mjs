@@ -3,7 +3,7 @@ const browser=await chromium.launch({channel:'msedge'})
 try{
  const page=await browser.newPage({viewport:{width:390,height:844}})
  page.on('pageerror',err=>console.error(err.message))
- await page.goto('http://127.0.0.1:46382/configuracoes')
+ await page.goto('http://127.0.0.1:46384/configuracoes')
  await expect(page).toHaveTitle('Gestão Local')
  const label=name=>page.getByLabel(name,{exact:true})
  const click=name=>page.getByRole('button',{name,exact:true}).click()

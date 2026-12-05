@@ -1,0 +1,254 @@
+:root {
+  font-family: Inter, "Segoe UI", sans-serif;
+  color: #193833;
+}
+.auth-page {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 1.25rem;
+  background:
+    radial-gradient(ellipse at 15% 15%, #c6ddc9, transparent 48%),
+    linear-gradient(135deg, #eff4ec, #f9f8f2);
+}
+.auth-card {
+  width: min(100%, 27rem);
+  background: #fff;
+  border: 1px solid #c7d5ce;
+  border-radius: 20px;
+  box-shadow: 0 18px 55px #163d3414;
+  padding: clamp(1.5rem, 4vw, 3rem);
+  color: #203a34;
+}
+.auth-brand,
+.shell-brand,
+.account,
+.shell-header > div,
+.nav-toggle,
+.account button,
+.app-shell nav a {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+.auth-brand {
+  color: #30634e;
+  font-weight: 700;
+}
+.auth-card h1 {
+  font-size: 2.15rem;
+  letter-spacing: -0.045em;
+  margin: 1rem 0 1.4rem;
+}
+.auth-card input,
+.app-shell input,
+.app-shell select,
+.app-shell textarea {
+  border: 1px solid var(--line, #afc2b7);
+  background: var(--surface, #fff);
+  color: inherit;
+  border-radius: 0.5rem;
+  min-height: 2.65rem;
+  padding: 0.55rem 0.75rem;
+}
+.auth-card label,
+.app-shell label {
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+.auth-card input {
+  width: 100%;
+}
+.pass-field {
+  display: flex;
+  align-items: center;
+  position: relative;
+}
+.pass-field input {
+  padding-right: 3rem;
+}
+.pass-field button {
+  position: absolute;
+  right: 0.2rem;
+  padding: 0.6rem;
+  background: transparent;
+  color: #245641;
+}
+.auth-card fieldset > button {
+  width: 100%;
+  font-weight: 600;
+}
+.auth-submit,
+.auth-secondary {
+  min-height: 2.75rem;
+}
+.auth-secondary {
+  background: white;
+  color: #163f32;
+  border: 1px solid #b6c8bc;
+}
+.auth-link {
+  background: transparent;
+  color: #305f49;
+  text-decoration: underline;
+}
+.auth-card [role="status"]:empty,
+.app-shell [role="status"]:empty {
+  display: none;
+}
+button {
+  cursor: pointer;
+}
+button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+input:focus-visible,
+select:focus-visible {
+  outline: 2px solid #477d66;
+  outline-offset: 2px;
+}
+.app-shell .shell-body {
+  min-width: 0;
+}
+.app-shell .shell-header {
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  padding: 1rem clamp(1rem, 3vw, 3rem);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.shell-header img {
+  width: 2.5rem;
+  height: 2.5rem;
+  object-fit: contain;
+}
+.account {
+  flex-wrap: wrap;
+  font-size: 0.85rem;
+}
+.app-shell main {
+  max-width: 84rem;
+  margin: auto;
+  padding: clamp(1rem, 3vw, 3rem);
+}
+.app-shell main h1 {
+  font-size: clamp(1.8rem, 3.4vw, 2.8rem);
+  letter-spacing: -0.045em;
+}
+.app-shell .shell-brand {
+  font-size: 1.1rem;
+  margin-bottom: 1rem;
+}
+.app-shell nav a {
+  font-size: 0.94rem;
+  text-decoration: none;
+}
+.app-shell section,
+.app-shell details,
+.app-shell main > form {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: clamp(0.85rem, 2vw, 1.5rem);
+  max-width: 100%;
+  margin: 0.8rem 0;
+  overflow-x: auto;
+}
+.app-shell h3 {
+  font-weight: 700;
+  margin: 1.2rem 0 0.5rem;
+}
+.app-shell form > fieldset,
+.app-shell form {
+  gap: 0.85rem;
+}
+.app-shell table {
+  width: 100%;
+  text-align: left;
+}
+.app-shell td,
+.app-shell th {
+  padding: 0.6rem;
+  border-bottom: 1px solid var(--line);
+}
+.app-shell .dash-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+  gap: 0.85rem;
+}
+.dash-metrics a {
+  display: grid;
+  gap: 0.6rem;
+  background: var(--surface);
+  color: var(--ink);
+  padding: 1.2rem;
+  border-radius: 0.85rem;
+  border: 1px solid var(--line);
+  text-decoration: none;
+}
+.dash-metrics strong {
+  font-size: 1.6rem;
+}
+.app-shell [role="status"] {
+  font-size: 0.88rem;
+}
+.app-shell main > button {
+  margin: 0.5rem 0.4rem 0.5rem 0;
+}
+@media (min-width: 768px) {
+  .app-shell.collapsed {
+    grid-template-columns: 9rem minmax(0, 1fr);
+  }
+  .app-shell.collapsed aside {
+    padding: 1rem 0.6rem;
+  }
+  .app-shell aside {
+    position: sticky;
+    top: 0;
+    height: 100dvh;
+  }
+  .app-shell aside nav {
+    gap: 0.3rem;
+  }
+}
+@media (max-width: 767px) {
+  .app-shell aside {
+    padding: 0.8rem 1rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+  }
+  .app-shell .shell-brand {
+    margin: 0;
+  }
+  .app-shell nav:not([hidden]) {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    margin: 0.5rem 0;
+  }
+  .app-shell .shell-header {
+    padding: 0.7rem 1rem;
+  }
+  .app-shell .account {
+    gap: 0.4rem;
+  }
+  .app-shell input,
+  .app-shell select {
+    min-width: 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .app-shell a,
+  .app-shell button,
+  .auth-card button {
+    transition:
+      background-color 0.15s ease,
+      box-shadow 0.15s ease;
+  }
+}

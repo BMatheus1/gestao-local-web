@@ -3,7 +3,7 @@ const browser=await chromium.launch({channel:'msedge'})
 try{
  const context=await browser.newContext()
  const page=await context.newPage()
- await page.goto('http://127.0.0.1:46382/configuracoes')
+ await page.goto('http://127.0.0.1:46384/configuracoes')
  await expect(page).toHaveTitle('Gestão Local')
  await page.getByLabel('Nome do estabelecimento').fill('Teste offline')
  await page.getByRole('button',{name:'Salvar identidade'}).click()

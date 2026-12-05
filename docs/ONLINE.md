@@ -24,7 +24,7 @@ Para outra pessoa no mesmo estabelecimento, faça o convite e insira somente a a
 
 ## Operação e arquitetura
 
-A compilação sem configuração Supabase abre os módulos locais existentes. Com configuração Supabase, a entrada exige uma sessão e uma associação autorizada. Os bancos do navegador são separados por projeto, usuário e estabelecimento. O SDK mantém a sessão. Direitos consultados online ficam associados ao identificador da sessão para uso offline durante sua validade. A reconexão revalida a associação. O dispositivo precisa ter concluído uma entrada online para usar esse cache.
+A compilação comercial exige configuração Supabase. Para a demonstração explícita em loopback, use o modo demo descrito no README. Com configuração Supabase, a entrada exige uma sessão e uma associação autorizada. Os bancos do navegador são separados por projeto, usuário e estabelecimento. O SDK mantém a sessão. Direitos consultados online ficam associados ao identificador da sessão para uso offline durante sua validade. A reconexão revalida a associação. O dispositivo precisa ter concluído uma entrada online para usar esse cache.
 
 Um dispositivo grava comandos identificados por UUID no IndexedDB. O servidor bloqueia a linha do estabelecimento, verifica papel, recibo, revisão e saldo ou estoque, e grava o conjunto em uma transação. A repetição do mesmo comando retorna sua revisão. Exclusões de cadastro mantêm um registro de exclusão. Alterações financeiras rejeitadas permanecem na fila com o motivo e exigem uma decisão explícita. Depois de revisar a posição atual e descartar uma tentativa conflitante, o operador pode registrar uma nova operação.
 
@@ -49,7 +49,7 @@ No Supabase acompanhe Usage mensalmente, especialmente espaço do banco (500 MB 
 
 `pnpm test` executa lógica local, PostgreSQL incorporado PGlite, IndexedDB simulado, transporte Drive simulado e leitura de Excel sintético. As migrations são executadas integralmente. Os testes de concorrência usam comandos com revisões concorrentes e reenvio de operação. PGlite usa uma conexão local. A medição com conexões simultâneas reais requer o projeto de teste.
 
-No Edge, com a prévia em 46382, execute `node verify-flow.mjs`, `node verify-commerce.mjs`, `node verify-restore.mjs`, `node verify-offline.mjs`. Com o build em dist, execute também `node verify-update.mjs`. O teste `node verify-cloud.mjs` gera uma PWA temporária e abre uma prévia isolada na porta 46383 com Auth e REST simulados. Os cenários usam dados fictícios. A compra de R$ 60 e a venda de R$ 50 deixam 15 unidades, custo vendido de R$ 15, lucro bruto de R$ 35, margem de 70% e fluxo líquido de −R$ 10. O atendimento de R$ 150, com sinal de R$ 50 e quitação de R$ 100, termina com saldo zero.
+No Edge, com a prévia de demonstração em 46384, execute `node verify-flow.mjs`, `node verify-commerce.mjs`, `node verify-restore.mjs`, `node verify-offline.mjs`. Com o build em dist-demo, execute também `node verify-update.mjs`. O teste `node verify-cloud.mjs` gera uma PWA temporária e abre uma prévia isolada na porta 46383 com Auth e REST simulados. Os cenários usam dados fictícios. A compra de R$ 60 e a venda de R$ 50 deixam 15 unidades, custo vendido de R$ 15, lucro bruto de R$ 35, margem de 70% e fluxo líquido de −R$ 10. O atendimento de R$ 150, com sinal de R$ 50 e quitação de R$ 100, termina com saldo zero.
 
 | Homologação com conta de teste | Resultado esperado |
 |---|---|

@@ -1,3 +1,4 @@
+import { Layers3, Eye, EyeOff, LogOut } from "lucide-react";
 import CloudBackup from "./CloudBackup";
 import InitialTransfer from "./InitialTransfer";
 import { createClient, type Session } from "@supabase/supabase-js";
@@ -108,7 +109,7 @@ export default function CloudApp() {
           session.expires_at * 1000 > Date.now() &&
           Date.now() - saved.checked < 86400000
         ) {
-          verify(user);
+          verify(token ?? "");
           setMembers(saved.members);
           if (saved.members.length === 1) select(saved.members[0].workspace);
           notify(
@@ -146,7 +147,7 @@ export default function CloudApp() {
             /* A sessão continua apenas online. */
           }
         }
-        verify(user);
+        verify(token ?? "");
         setMembers(list);
         if (list.length === 1) select(list[0].workspace);
         notify(
@@ -159,136 +160,230 @@ export default function CloudApp() {
       removeEventListener("online", recheck);
     };
   }, [user, token, retry]);
+  const [busy, setBusy] = useState(false),
+    [visible, setVisible] = useState(false);
+  async function logout() {
+    if (!client || busy) return;
+    setBusy(true);
+    try {
+      const key = cacheKey();
+      const result = await client.auth.signOut({ scope: "local" });
+      if (result.error)
+        notify("Falha ao sair. Verifique a conexão e tente novamente.");
+      else {
+        if (key) localStorage.removeItem(key);
+        verify("");
+        select("");
+        setMembers([]);
+        notify("");
+      }
+    } catch {
+      notify("Falha ao sair da conta.");
+    } finally {
+      setBusy(false);
+    }
+  }
   async function auth(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const form = e.currentTarget,
-      f = new FormData(form);
-    if (!client) return;
-    const email = String(f.get("email") ?? ""),
+    if (!client || busy) return;
+    const f = new FormData(e.currentTarget),
+      email = String(f.get("email") ?? "").trim(),
       password = String(f.get("password") ?? "");
     const action = (e.nativeEvent as SubmitEvent).submitter?.getAttribute(
       "value",
     );
-    const result =
-      action === "google"
-        ? await client.auth.signInWithOAuth({
-            provider: "google",
-            options: { redirectTo: location.origin },
-          })
-        : action === "reset"
-          ? await client.auth.resetPasswordForEmail(email, {
-              redirectTo: location.origin,
+    if (
+      action !== "google" &&
+      !recovery &&
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+    ) {
+      notify("Informe um e-mail válido.");
+      return;
+    }
+    if (action !== "google" && action !== "reset" && !password) {
+      notify("Informe sua senha.");
+      return;
+    }
+    if (recovery && password.length < 6) {
+      notify("Use pelo menos seis caracteres na nova senha.");
+      return;
+    }
+    setBusy(true);
+    notify("");
+    try {
+      const result =
+        action === "google"
+          ? await client.auth.signInWithOAuth({
+              provider: "google",
+              options: { redirectTo: location.origin },
             })
-          : recovery
-            ? await client.auth.updateUser({ password })
-            : await client.auth.signInWithPassword({ email, password });
-    if (result.error) notify(result.error.message);
-    else {
-      notify(action === "reset" ? "Confira o e-mail de recuperação." : "");
+          : action === "reset"
+            ? await client.auth.resetPasswordForEmail(email, {
+                redirectTo: location.origin,
+              })
+            : recovery
+              ? await client.auth.updateUser({ password })
+              : await client.auth.signInWithPassword({ email, password });
+      if (result.error) {
+        notify(
+          result.error.status === 429
+            ? "Muitas tentativas. Aguarde antes de tentar novamente."
+            : action === "google"
+              ? "Login com Google indisponível. Use e-mail e senha."
+              : action === "reset"
+                ? "Não foi possível enviar a recuperação."
+                : recovery
+                  ? "Não foi possível alterar a senha."
+                  : "Confira seu e-mail e sua senha.",
+        );
+        return;
+      }
+      if (action === "reset") notify("Confira o e-mail de recuperação.");
       if (recovery) reset(false);
+    } catch {
+      notify("Não foi possível conectar. Tente novamente.");
+    } finally {
+      setBusy(false);
     }
   }
-  if (!client)
-    return (
-      <main>
-        <h1>Configuração online incompleta</h1>
-        <p>
-          Configure a URL e a chave publicável do projeto Gestão Local e gere o
-          aplicativo novamente.
-        </p>
-      </main>
-    );
   const active =
-    scoped && verified === user && members.find((m) => m.workspace === scope);
-  return (
-    <main>
-      <strong>Gestão Local</strong>
-      {!ready ? (
-        <p>Verificando sessão…</p>
-      ) : !session || recovery ? (
-        <section>
-          <h1>{recovery ? "Alterar senha" : "Entrar"}</h1>
-          <form onSubmit={auth}>
-            <fieldset>
-              {!recovery && (
-                <label>
-                  E-mail
-                  <input type="email" name="email" />
-                </label>
-              )}
-              <label>
-                Senha
-                <input
-                  name="password"
-                  type="password"
-                  autoComplete={recovery ? "new-password" : "current-password"}
+    scoped && verified === token && members.find((m) => m.workspace === scope);
+  const account = (
+    <div className="account">
+      <span>{session?.user.email}</span>
+      <button disabled={busy} onClick={logout}>
+        <LogOut size={16} />
+        Sair ou trocar de conta
+      </button>
+    </div>
+  );
+  const switcher = (
+    <>
+      <label>
+        Estabelecimento
+        <select value={scope} onChange={(e) => select(e.target.value)}>
+          <option value="">Selecionar</option>
+          {verified === token &&
+            members.map((m) => (
+              <option key={m.workspace} value={m.workspace}>
+                {m.gl_workspace.name}
+              </option>
+            ))}
+        </select>
+      </label>
+      <button onClick={() => again((i) => i + 1)}>Atualizar acesso</button>
+    </>
+  );
+  if (client && active && session && user && !recovery)
+    return (
+      <CloudDirectory
+        key={user + scope}
+        client={scoped!}
+        url={config!.url}
+        user={user}
+        workspace={scope}
+        name={active.gl_workspace.name}
+        editable={active.role !== "reader"}
+        profile={account}
+        settings={
+          <>
+            {switcher}
+            {active.role === "owner" && (
+              <>
+                <CloudBackup client={scoped!} workspace={scope} />
+                <InitialTransfer
+                  client={scoped!}
+                  name={active.gl_workspace.name}
+                  workspace={scope}
+                  done={() => again((i) => i + 1)}
                 />
-              </label>
-              <button>{recovery ? "Salvar senha" : "Entrar com senha"}</button>
-              {!recovery && (
-                <>
-                  <button value="google">Entrar com Google</button>
-                  <button value="reset">Recuperar senha</button>
-                </>
-              )}
-            </fieldset>
-          </form>
-        </section>
-      ) : (
-        <>
-          <button
-            onClick={async () => {
-              const key = cacheKey();
-              if (key) localStorage.removeItem(key);
-              const r = await client!.auth.signOut({ scope: "local" });
-              if (r.error) notify(r.error.message);
-            }}
-          >
-            Sair ou trocar de conta
-          </button>
-          <label>
-            Estabelecimento
-            <select value={scope} onChange={(e) => select(e.target.value)}>
-              <option value="">Selecionar</option>
-              {verified === user &&
-                members.map((m) => (
-                  <option key={m.workspace} value={m.workspace}>
-                    {m.gl_workspace.name}
-                  </option>
-                ))}
-            </select>
-          </label>
-          {active && active.role === "owner" && (
-            <CloudBackup
-              key={user + scope + "backup"}
-              client={scoped!}
-              workspace={scope}
-            />
-          )}
-          {active && active.role === "owner" && (
-            <InitialTransfer
-              key={String(user) + scope}
-              client={scoped!}
-              name={active.gl_workspace.name}
-              workspace={scope}
-              done={() => again((i) => i + 1)}
-            />
-          )}
-          <button onClick={() => again((i) => i + 1)}>Atualizar acesso</button>
-          {active && active.gl_workspace && user && (
-            <CloudDirectory
-              key={user + scope}
-              client={scoped!}
-              url={config!.url}
-              user={user}
-              workspace={scope}
-              name={active.gl_workspace.name}
-              editable={active.role !== "reader"}
-            />
-          )}
-        </>
-      )}
-      <p role="status">{status}</p>
+              </>
+            )}
+          </>
+        }
+      />
+    );
+  return (
+    <main className="auth-page">
+      <section className="auth-card">
+        <div className="auth-brand">
+          <Layers3 /> Gestão Local
+        </div>
+        {!client ? (
+          <>
+            <h1>Serviço indisponível</h1>
+            <p>
+              O acesso está temporariamente indisponível. Tente novamente após a
+              configuração do aplicativo.
+            </p>
+          </>
+        ) : !ready ? (
+          <p role="status">Verificando sessão…</p>
+        ) : session && !recovery ? (
+          <>
+            <h1>Acesso ao estabelecimento</h1>
+            {switcher}
+            {account}
+          </>
+        ) : (
+          <>
+            <h1>{recovery ? "Alterar senha" : "Entrar"}</h1>
+            <form noValidate onSubmit={auth}>
+              <fieldset disabled={busy}>
+                {!recovery && (
+                  <label>
+                    E-mail
+                    <input
+                      autoComplete="username"
+                      type="email"
+                      name="email"
+                      placeholder="seu@email.com"
+                    />
+                  </label>
+                )}
+                <div>
+                  <label htmlFor="auth-pass">Senha</label>
+                  <div className="pass-field">
+                    <input
+                      id="auth-pass"
+                      name="password"
+                      type={visible ? "text" : "password"}
+                      autoComplete={
+                        recovery ? "new-password" : "current-password"
+                      }
+                    />
+                    <button
+                      type="button"
+                      aria-label={visible ? "Ocultar senha" : "Mostrar senha"}
+                      onClick={() => setVisible(!visible)}
+                    >
+                      {visible ? <EyeOff size={18} /> : <Eye size={18} />}
+                    </button>
+                  </div>
+                </div>
+                <button className="auth-submit">
+                  {busy
+                    ? "Aguarde…"
+                    : recovery
+                      ? "Salvar senha"
+                      : "Entrar com senha"}
+                </button>
+                {!recovery && (
+                  <>
+                    <button className="auth-secondary" value="google">
+                      Entrar com Google
+                    </button>
+                    <button className="auth-link" value="reset">
+                      Recuperar senha
+                    </button>
+                  </>
+                )}
+              </fieldset>
+            </form>
+          </>
+        )}
+        <p role="status">{status}</p>
+      </section>
     </main>
   );
 }

@@ -51,13 +51,23 @@ try {
     page = await ctx.newPage();
   const ids = [randomUUID(), randomUUID()],
     workspaces = [randomUUID(), randomUUID()];
-  let active = 0;
+  let active = 0,
+    noAccess = false;
+  const rows = [[], []];
   await ctx.routeWebSocket("**/realtime/**", (socket) => {
     socket.close();
   });
   await ctx.route("https://glteste.supabase.co/**", async (route) => {
     const url = new URL(route.request().url());
     if (url.pathname.endsWith("/token")) {
+      if (route.request().postDataJSON().password === "incorreta")
+        return route.fulfill({
+          status: 400,
+          json: {
+            error_code: "invalid_credentials",
+            msg: "Invalid login credentials",
+          },
+        });
       active =
         route.request().postDataJSON().email === "a@example.test" ? 0 : 1;
       const user = {
@@ -94,21 +104,64 @@ try {
     }
     if (url.pathname.endsWith("gl_membership"))
       return route.fulfill({
-        json: [
-          {
-            workspace: workspaces[active],
-            role: "reader",
-            gl_workspace: { name: "Loja " + active },
-          },
-        ],
+        json: noAccess
+          ? []
+          : [
+              {
+                workspace: workspaces[active],
+                role: active ? "editor" : "reader",
+                gl_workspace: { name: "Loja " + active },
+              },
+            ],
       });
-    if (url.pathname.endsWith("gl_record")) return route.fulfill({ json: [] });
+    if (url.pathname.endsWith("/rpc/gl_edit")) {
+      const a = route.request().postDataJSON();
+      if (a.p_workspace !== workspaces[active] || active !== 1)
+        return route.fulfill({
+          status: 403,
+          json: { code: "42501", message: "Acesso negado" },
+        });
+      const revision = rows[active].length + 1;
+      rows[active].push({
+        collection: a.p_collection,
+        id: a.p_key,
+        revision,
+        body: a.p_body,
+      });
+      return route.fulfill({ json: revision });
+    }
+    if (url.pathname.endsWith("gl_record")) {
+      const after = Number(
+        (url.searchParams.get("revision") ?? "gt.0").split(".")[1],
+      );
+      return route.fulfill({
+        json: rows[active].filter((r) => r.revision > after),
+      });
+    }
     if (url.pathname.endsWith("logout")) return route.fulfill({ status: 204 });
     return route.fulfill({
       status: 400,
       json: { error: "endpoint inesperado" },
     });
   });
+  await page.goto(base + "/financeiro");
+  await expect(page.getByRole("heading", { name: "Entrar" })).toBeVisible();
+  await expect(page.getByRole("navigation")).toHaveCount(0);
+  await page.getByRole("button", { name: "Entrar com senha" }).click();
+  await expect(page.getByText("Informe um e-mail válido.")).toBeVisible();
+  await page.getByLabel("E-mail").fill("a@example.test");
+  await page.getByLabel("Senha", { exact: true }).fill("incorreta");
+  await page.getByRole("button", { name: "Entrar com senha" }).click();
+  await expect(page.getByText("Confira seu e-mail e sua senha.")).toBeVisible();
+  noAccess = true;
+  await page.getByLabel("Senha", { exact: true }).fill("senha-ficticia");
+  await page.getByRole("button", { name: "Entrar com senha" }).click();
+  await expect(
+    page.getByText("Sua conta precisa de uma associação autorizada."),
+  ).toBeVisible();
+  await expect(page.getByRole("navigation")).toHaveCount(0);
+  await page.getByText("Sair ou trocar de conta").click();
+  noAccess = false;
   await page.goto(base);
   for (const [i, email] of ["a@example.test", "b@example.test"].entries()) {
     await page.getByLabel("E-mail").fill(email);
@@ -120,6 +173,17 @@ try {
     await expect(
       page.getByRole("button", { name: "Registrar operação" }),
     ).toHaveCount(0);
+    await page.setViewportSize({ width: i ? 390 : 1280, height: 844 });
+    await page.getByRole("link", { name: "Clientes", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Clientes" })).toBeVisible();
+    if (i) {
+      await page.getByLabel("Nome", { exact: true }).fill("Cliente de teste");
+      await page.getByRole("button", { name: "Salvar cadastro" }).click();
+      await expect(
+        page.getByText("Cliente de teste", { exact: true }),
+      ).toBeVisible();
+    }
+    await page.getByRole("link", { name: "Visão geral" }).click();
     await page.evaluate(async () => {
       await navigator.serviceWorker.ready;
     });

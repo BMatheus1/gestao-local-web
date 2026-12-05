@@ -3,7 +3,7 @@ const browser=await chromium.launch({channel:'msedge'})
 try {
  const page=await browser.newPage({viewport:{width:390,height:844}})
  page.on('dialog',dialog=>dialog.accept())
- await page.goto('http://127.0.0.1:46382/configuracoes')
+ await page.goto('http://127.0.0.1:46384/configuracoes')
  await expect(page).toHaveTitle('Gestão Local')
  await page.getByLabel('Nome do estabelecimento').fill('Validação local')
  await page.getByRole('button',{name:'Salvar identidade'}).click()
