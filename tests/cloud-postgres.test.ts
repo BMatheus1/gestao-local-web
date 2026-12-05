@@ -36,6 +36,7 @@ beforeAll(async () => {
     "202612050001_reschedule.sql",
     "202612050002_identity_and_directory.sql",
     "202612050003_catalog_operations.sql",
+    "202612050004_team_and_sale_cancellation.sql",
   ])
     await db.exec(await readFile("supabase/migrations/" + file, "utf8"));
   await db.query("insert into auth.users values($1),($2)", [user, other]);
@@ -692,4 +693,79 @@ it("arquiva produto sem movimento e cancela despesa avulsa preservando o histór
     amount: 5000,
     paid: 0,
   });
+});
+
+it("separa agendas por profissional e protege vínculos ativos", async () => {
+  await login("authenticated", user);
+  const client = crypto.randomUUID(), service = crypto.randomUUID();
+  for (const [id, kind] of [[client, "client"], [service, "service"]])
+    await db.query("select gl_edit($1,$2,'names',$3,0,$4)", [
+      w, crypto.randomUUID(), id, JSON.stringify({ kind, name: id }),
+    ]);
+  const first = crypto.randomUUID(), second = crypto.randomUUID();
+  const staff = { action: "register", kind: "professional", amount: 0, state: "active", expected: 0 };
+  const firstRevision = await finance({ ...staff, target: first, name: "Alice" });
+  await finance({ ...staff, target: second, name: "Bia" });
+  const booking = {
+    action: "booking", client, service, amount: 15000, duration: 60,
+    start: "2036-01-02T14:00", name: "Consulta",
+  };
+  await finance({ ...booking, target: crypto.randomUUID(), professional: first });
+  const target = crypto.randomUUID();
+  const expected = await finance({ ...booking, target, professional: second });
+  await expect(finance({ ...booking, target: crypto.randomUUID(), professional: first })).rejects.toThrow("Horário ocupado");
+  await expect(finance({ ...booking, target: crypto.randomUUID(), professional: crypto.randomUUID() })).rejects.toThrow("Profissional indisponível");
+  await expect(finance({ ...staff, target: first, expected: firstRevision, name: "Alice", state: "archived" })).rejects.toThrow("atendimentos ativos");
+  await finance({ ...staff, kind: "blockedDay", target: crypto.randomUUID(), name: "Fechado", date: "2036-01-03" });
+  await expect(finance({ ...booking, target: crypto.randomUUID(), professional: second, start: "2036-01-02T23:30" })).rejects.toThrow("Dia bloqueado");
+  const move = { action: "reschedule", target, expected, start: booking.start, duration: 60 };
+  const reschedule = (professional: string) => db.query("select gl_reschedule($1,$2,$3)", [
+    w, crypto.randomUUID(), JSON.stringify({ ...move, professional }),
+  ]);
+  await expect(reschedule(first)).rejects.toThrow("Horário ocupado");
+  await reschedule("");
+  const { rows } = await db.query("select body from gl_record where workspace=$1 and collection='bookings' and id=$2", [w, target]);
+  expect(rows[0].body).not.toHaveProperty("professional");
+});
+
+it("cancela venda com devolução anterior e estorna apenas o saldo pago", async () => {
+  await login("authenticated", user);
+  const a = crypto.randomUUID(), b = crypto.randomUUID();
+  for (const item of [a, b]) {
+    await finance({ action: "item", target: item, amount: 1000, name: item, unit: "un" });
+    await finance({ action: "buy", target: item, quantity: 10000, amount: 5000, paid: 0 });
+  }
+  const sale = crypto.randomUUID();
+  await finance({
+    action: "cart", target: sale, lines: [{ item: a, quantity: 3000 }, { item: b, quantity: 2000 }],
+    discount: 0, paid: 2300, due: "2036-01-05", date: "2036-01-04",
+  }, sale);
+  const [saleRecord] = (await db.query<{revision: number}>(
+    "select revision from gl_record where workspace=$1 and collection='sales' and id=$2", [w, sale],
+  )).rows;
+  const order = saleRecord.revision;
+  const part = await finance({
+    action: "return", target: sale, item: a, quantity: 1000, allowance: 1000, expected: order, date: "2036-01-05",
+  });
+  const afterRefund = await finance({
+    action: "payment", collection: "sales", target: sale, amount: -700, expected: part, date: "2036-01-05",
+  });
+  const cancel = { action: "saleCancel", target: sale, expected: afterRefund, date: "2036-01-06" };
+  await expect(finance({ ...cancel, expected: order })).rejects.toThrow("Conflito");
+  const operation = crypto.randomUUID();
+  const revision = await finance(cancel, operation);
+  expect(await finance(cancel, operation)).toBe(revision);
+  await expect(finance({ ...cancel, expected: revision })).rejects.toThrow("já cancelada");
+  const products = await db.query("select body from gl_record where workspace=$1 and collection='items' and id in ($2,$3)", [w, a, b]);
+  for (const product of products.rows)
+    expect(product.body).toMatchObject({ quantity: 10000, value: 5000 });
+  const result = await db.query("select body from gl_record where workspace=$1 and collection='sales' and id=$2", [w, sale]);
+  expect(result.rows[0].body).toMatchObject({
+    amount: 0, paid: 0, status: "Cancelado", historicalAmount: 5000,
+    adjustments: [{ cost: -500, revenue: -1000 }, { cost: -2000, revenue: -4000 }],
+  });
+  const entries = await db.query("select (body->>'amount')::int amount from gl_record where workspace=$1 and collection='entries' and body->>'origin'=$2 order by revision", [w, sale]);
+  expect(entries.rows).toEqual([{ amount: 2300 }, { amount: -700 }, { amount: -1600 }]);
+  const restocks = await db.query("select body from gl_record where workspace=$1 and collection='moves' and id like $2", [w, operation + ":%"]);
+  expect(restocks.rows).toHaveLength(2);
 });

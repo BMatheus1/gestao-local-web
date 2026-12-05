@@ -6,17 +6,23 @@ export default function CloudCalendar({
   records,
   create,
   onAppointment,
+  moveAppointment,
 }: {
   records: Entity[];
-  create?: (date: string, time?: string) => void;
+  create?: (date: string, time?: string, professional?: string) => void;
   onAppointment: (id: string) => void;
+  moveAppointment?: (id: string, start: string) => void;
 }) {
   const [reference, setReference] = useState(today()),
     [view, setView] = useState(() =>
       matchMedia("(max-width: 767px)").matches ? "day" : "week",
     );
   const [service, filterService] = useState(""),
-    [status, filterStatus] = useState("");
+    [status, filterStatus] = useState(""),
+    [professional, filterProfessional] = useState("");
+  const professionals = records.filter((r) => r.collection === "register" && r.body?.kind === "professional");
+  const activeProfessionals = professionals.filter((r) => r.body?.state === "active");
+  const selectedProfessional = activeProfessionals.find((r) => r.id === professional)?.id;
   const names = records.filter((r) => r.collection === "names");
   const indexes = new Map(names.map((r, i) => [r.id, i]));
   const bookings = records.filter(
@@ -28,10 +34,12 @@ export default function CloudCalendar({
   const filtered = bookings.filter(
     (r) =>
       (!service || r.body?.service === service) &&
-      (!status || r.body?.status === status),
+      (!status || r.body?.status === status) &&
+      (!professional || (r.body?.professional ?? "-") === professional),
   );
-  const appointments = filtered.map(({ body: b }, id) => ({
+  const appointments = filtered.map(({ body: b, id: calendarId }, id) => ({
     id,
+    calendarId,
     start: b!.start!,
     duration: b!.duration ?? 60,
     price: b!.amount ?? 0,
@@ -63,6 +71,7 @@ export default function CloudCalendar({
       const b = r.body!;
       const begins = new Date(b.start!).getTime();
       return (
+        (b.professional || undefined) === selectedProfessional &&
         ["Agendado", "Confirmado", "Em atendimento"].includes(b.status ?? "") &&
         start < begins + (b.duration ?? 60) * 60000 &&
         start + 3600000 > begins
@@ -99,6 +108,16 @@ export default function CloudCalendar({
             ))}
           </select>
         </label>
+        {professionals.length > 0 && (
+          <label>
+            Profissional
+            <select aria-label="Filtrar por profissional" value={professional} onChange={(e) => filterProfessional(e.target.value)}>
+              <option value="">Todos os profissionais</option>
+              <option value="-">Sem profissional</option>
+              {professionals.map((r) => <option key={r.id} value={r.id}>{r.body?.name}{r.body?.state === "archived" ? " (arquivado)" : ""}</option>)}
+            </select>
+          </label>
+        )}
       </div>
       <AgendaCalendar
         reference={reference}
@@ -107,8 +126,10 @@ export default function CloudCalendar({
         appointments={appointments}
         blockedDays={blockedDays}
         name={(index) => names[index]?.body?.name ?? "Cadastro arquivado"}
-        create={create}
+        create={create && ((date) => create(date, undefined, selectedProfessional))}
         edit={(a) => onAppointment(filtered[a.id].id)}
+        moveAppointment={moveAppointment && ((a, date) => moveAppointment(filtered[a.id].id, date + a.start.slice(10, 16)))}
+        professionalName={(a) => professionals.find((r) => r.id === filtered[a.id].body?.professional)?.body?.name}
         dayActions={
           <div
             className="segmented"
@@ -135,9 +156,9 @@ export default function CloudCalendar({
           </div>
         }
       />
-      {create && view === "day" && !blockedDays.has(reference) && (
+      {create && view === "day" && !blockedDays.has(reference) && (!professional || professional === "-" || selectedProfessional) && (
         <div className="slot-strip">
-          <strong>Horários livres · 60 min</strong>
+          <strong>Horários livres · 60 min{activeProfessionals.length > 0 && !selectedProfessional ? " · Sem profissional" : ""}</strong>
           <div>
             {freeSlots.length ? (
               freeSlots.map((time) => (
@@ -145,7 +166,7 @@ export default function CloudCalendar({
                   className="secondary"
                   key={time}
                   type="button"
-                  onClick={() => create(reference, time)}
+                  onClick={() => create(reference, time, selectedProfessional)}
                 >
                   {time}
                 </button>

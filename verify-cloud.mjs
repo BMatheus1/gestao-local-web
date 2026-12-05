@@ -175,6 +175,14 @@ try {
   data.forEach(([collection, body], index) =>
     rows[1].push({ collection, body, id: randomUUID(), revision: index + 1 }),
   );
+  if (process.env.GL_EXPANSION_REVIEW) {
+    const client = randomUUID(), service = randomUUID();
+    Object.assign(data[0][1], { client, service });
+    rows[1].push(
+      { collection: "names", id: client, revision: data.length + 1, body: { kind: "client", name: "Marina de teste" } },
+      { collection: "names", id: service, revision: data.length + 2, body: { kind: "service", name: "Hidratação" } },
+    );
+  }
   await ctx.routeWebSocket("**/realtime/**", (socket) => {
     socket.close();
   });
@@ -235,6 +243,22 @@ try {
               },
             ],
       });
+    if (url.pathname.endsWith("/rpc/gl_finance")) {
+      const { w, cmd } = route.request().postDataJSON();
+      if (w !== workspaces[active] || active !== 1)
+        return route.fulfill({ status: 403, json: { code: "42501" } });
+      const revision = rows[active].length + 1;
+      if (cmd.action === "register" && cmd.kind === "professional") {
+        rows[active].push({ collection: "register", id: cmd.target, revision, body: cmd });
+      } else if (cmd.action === "saleCancel") {
+        const sale = rows[active].find((r) => r.collection === "sales" && r.id === cmd.target);
+        if (!sale || sale.revision !== cmd.expected) throw Error("Venda inválida");
+        rows[active].push({ ...sale, revision, body: { ...sale.body, status: "Cancelado", cancelled: true, paid: 0, amount: 0 } });
+      } else {
+        return route.fulfill({ status: 400, json: { message: "Operação de teste ausente" } });
+      }
+      return route.fulfill({ json: revision });
+    }
     if (url.pathname.endsWith("/rpc/gl_reschedule")) {
       const args = route.request().postDataJSON();
       const current = rows[active]
@@ -257,6 +281,7 @@ try {
           ...current.body,
           start: args.cmd.start,
           duration: args.cmd.duration,
+          professional: args.cmd.professional || undefined,
         },
       });
       return route.fulfill({ json: revision });
@@ -599,7 +624,7 @@ try {
         .getByRole("dialog")
         .getByRole("button", { name: "Arquivar", exact: true })
         .click();
-      await expect(page.locator(".directory-row")).toHaveCount(0);
+      await expect(page.getByText("Atendimento personalizado", { exact: true })).toHaveCount(0);
       await page.getByRole("link", { name: "Agenda", exact: true }).click();
       await expect(page.locator(".calendar")).toBeVisible();
       await page.locator(".calendar-event").first().click();
@@ -664,6 +689,35 @@ try {
       await appointment
         .getByRole("button", { name: "Fechar atendimento" })
         .click();
+      await page.getByText("Gerenciar profissionais", { exact: true }).click();
+      await page.getByLabel("Nome do profissional").fill("Ana de teste");
+      await page.getByRole("button", { name: "Cadastrar profissional" }).click();
+      await expect(page.getByLabel("Filtrar por profissional").locator("option").filter({ hasText: "Ana de teste" })).toHaveCount(1);
+      await page.getByRole("button", { name: "Mensal", exact: true }).click();
+      const moved = page.locator(".calendar-event").filter({ hasText: "15:00" }).first();
+      const targetDay = page.locator(".calendar-cell:not(.outside):not(.calendar-closed):not(:has(.calendar-event))").first();
+      const dateLabel = await targetDay.getByRole("button", { name: /^Selecionar / }).getAttribute("aria-label");
+      await moved.dragTo(targetDay.getByRole("button", { name: /^Selecionar / }));
+      await expect(appointment.getByLabel("Novo horário")).toHaveValue(dateLabel.slice(11) + "T15:00");
+      await appointment.getByLabel("Profissional").selectOption({ label: "Ana de teste" });
+      await appointment.getByRole("button", { name: "Salvar novo horário" }).click();
+      await expect(appointment.getByText(/15:00–/)).toBeVisible();
+      await appointment.getByRole("button", { name: "Fechar atendimento" }).click();
+      await page.getByLabel("Filtrar por profissional").selectOption({ label: "Ana de teste" });
+      const destination = page.locator(".calendar-cell").filter({ has: page.getByRole("button", { name: dateLabel, exact: true }) });
+      await expect(destination.locator(".calendar-event").filter({ hasText: "Ana de teste" })).toHaveCount(1);
+      if (shots) await page.screenshot({ path: join(shots, "agenda-profissionais.png"), animations: "disabled" });
+      await page.goto(base + "/financeiro");
+      await page.getByRole("button", { name: "Saldo acumulado", exact: true }).click();
+      await expect(page.getByRole("img", { name: "Gráfico do saldo acumulado" })).toBeVisible();
+      await page.getByText("Distribuição de recebíveis", { exact: true }).click();
+      await expect(page.getByText("Vencem hoje", { exact: true })).toBeVisible();
+      if (shots) await page.locator(".finance-module-grid").screenshot({ path: join(shots, "saldo-acumulado.png"), animations: "disabled" });
+      await page.goto(base + "/vendas");
+      await page.getByRole("button", { name: "Cancelar venda completa" }).first().click();
+      if (shots) await page.screenshot({ path: join(shots, "cancelamento-venda.png"), animations: "disabled" });
+      await page.getByRole("button", { name: "Confirmar cancelamento" }).click();
+      await expect(page.locator(".finance-record").getByText(/· Cancelada/).first()).toBeVisible();
       for (const [path, title] of [
         ["clientes", "Clientes"],
         ["servicos", "Serviços"],

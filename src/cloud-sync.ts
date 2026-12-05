@@ -49,6 +49,8 @@ export type Entity = {
     start?: string;
     cost?: number;
     service?: string;
+    professional?: string;
+    cancelled?: boolean;
     client?: string;
     duration?: number;
     pricing?: { recipe: { item: string; quantity: number }[] };
@@ -77,7 +79,8 @@ export type Entity = {
       | "plan"
       | "goal"
       | "reserve"
-      | "blockedDay";
+      | "blockedDay"
+      | "professional";
   } | null;
 };
 export type Pending = {

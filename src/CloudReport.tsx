@@ -1,4 +1,4 @@
-import OverviewCashChart, { offsetDate } from "./OverviewCashChart";
+import OverviewCashChart, { cashDirection, offsetDate } from "./OverviewCashChart";
 import FinanceTrends from "./FinanceTrends";
 import { useState } from "react";
 import { money, today } from "./domain";
@@ -51,9 +51,7 @@ export function cloudReport(
     )
       expenses += b.amount ?? 0;
     if (collection === "entries" && within(b.date))
-      flow +=
-        (["bills", "prolabore", "retirada"].includes(b.source ?? "") ? -1 : 1) *
-        (b.amount ?? 0);
+      flow += cashDirection(b.source) * (b.amount ?? 0);
     if (collection === "register" && b.state === "active") {
       if (b.kind === "goal" && within(b.date)) goal += b.amount ?? 0;
       if (b.kind === "reserve") reserve = b.amount ?? 0;
@@ -189,7 +187,8 @@ export default function CloudReport({
   const now = today(),
     [from, start] = useState(now.slice(0, 7) + "-01"),
     [to, end] = useState(now),
-    [error, notify] = useState("");
+    [error, notify] = useState(""),
+    [cumulative, showCumulative] = useState(false);
   const valid = Boolean(from && to && from <= to);
   const { rows, projection, obligations } = cloudReport(
     records,
@@ -197,6 +196,12 @@ export default function CloudReport({
     to,
     cash,
   );
+  const receivables = obligations.filter((o) =>
+    o.kind === "A receber" && o.date >= from && o.date <= to);
+  const receivableTotals = receivables.reduce((totals, entry) => {
+    totals[entry.date < now ? "overdue" : entry.date === now ? "today" : "upcoming"] += entry.amount;
+    return totals;
+  }, { overdue: 0, today: 0, upcoming: 0 });
   const byCategory = new Map<string, number>();
   for (const record of records) {
     const b = record.body,
@@ -310,20 +315,20 @@ export default function CloudReport({
       </div>
       {valid ? (
         <>
+          <div className="segmented report-period" role="group" aria-label="Gráfico de caixa">
+            <button className="secondary" aria-pressed={!cumulative} onClick={() => showCumulative(false)}>Entradas e saídas</button>
+            <button className="secondary" aria-pressed={cumulative} onClick={() => showCumulative(true)}>Saldo acumulado</button>
+          </div>
           <div className="finance-module-grid">
             <OverviewCashChart
-              key={from + to}
+              key={from + to + cumulative}
+              cumulative={cumulative}
               records={records}
               range={{ from, to }}
             />
             <FinanceTrends
               series={financeSeries(records, from, to)}
-              receivable={obligations
-                .filter(
-                  (o) =>
-                    o.kind === "A receber" && o.date >= from && o.date <= to,
-                )
-                .reduce((s, o) => s + o.amount, 0)}
+              receivable={receivableTotals.overdue + receivableTotals.today + receivableTotals.upcoming}
               payable={
                 -obligations
                   .filter(
@@ -358,6 +363,21 @@ export default function CloudReport({
               <p className="empty-state">Nenhuma despesa nesse período.</p>
             )}
           </section>
+          <details className="report-table">
+            <summary>Distribuição de recebíveis</summary>
+            <dl className="module-facts">
+              <div><dt>Vencidos</dt><dd>{money(receivableTotals.overdue)}</dd></div>
+              <div><dt>Vencem hoje</dt><dd>{money(receivableTotals.today)}</dd></div>
+              <div><dt>A vencer</dt><dd>{money(receivableTotals.upcoming)}</dd></div>
+            </dl>
+            {receivables.length === 0 ? <p>Sem recebíveis no período.</p> : (
+              <ul>
+                {[...receivables].sort((a, b) => a.date.localeCompare(b.date)).map((entry, i) => (
+                  <li key={i}>{entry.date.split("-").reverse().join("/")} · {entry.label} · {money(entry.amount)}</li>
+                ))}
+              </ul>
+            )}
+          </details>
           <details className="report-table">
             <summary>Detalhes e exportação</summary>
             <table>

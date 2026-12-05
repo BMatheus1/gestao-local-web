@@ -7,6 +7,7 @@ import { practiceSuggestions } from "./aesthetics";
 import { ValuePicker } from "./components/ValuePicker";
 import { units } from "./suggestions";
 import CloudCalendar from "./CloudCalendar";
+import CloudProfessionals, { ProfessionalOptions } from "./CloudProfessionals";
 import CloudRecipe from "./CloudRecipe";
 import CloudCart from "./CloudCart";
 import CloudReport from "./CloudReport";
@@ -44,6 +45,8 @@ export default function CloudFinance({
     [busy, lock] = useState(false);
   const [formVersion, resetForm] = useState(0);
   const [appointment, setAppointment] = useState<string>();
+  const [dropStart, setDropStart] = useState<string>();
+  const [newProfessional, setNewProfessional] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
   const operationPanel = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
@@ -64,6 +67,7 @@ export default function CloudFinance({
   const charges = records.filter(
     (r) => ["bookings", "bills", "sales"].includes(r.collection) && r.body,
   );
+  const professionals = records.filter((r) => r.collection === "register" && r.body?.kind === "professional");
   const movements = records.filter((r) => r.collection === "entries" && r.body);
   const cash = movements.reduce(
     (v, r) =>
@@ -121,12 +125,14 @@ export default function CloudFinance({
           throw Error("Selecione cliente e serviço.");
         cmd.start = field("start");
         cmd.duration = Number(field("duration"));
+        cmd.professional = field("professional");
       }
       if (action !== "sell") cmd.amount = cents(field("amount"));
       await enqueue(cmd);
       form.reset();
       resetForm((v) => v + 1);
       setStart("");
+      setNewProfessional("");
     } catch (err) {
       notify(String(err));
     } finally {
@@ -137,6 +143,10 @@ export default function CloudFinance({
     (r) => r.id === appointment && r.collection === "bookings",
   );
   function renderCharge(r: Entity) {
+    const paymentHistory = r.collection === "bookings" ? movements.filter(
+      ({ body }) => body?.source === "bookings" && body.origin === r.id,
+    ).sort((a, b) => (a.body?.date ?? "").localeCompare(b.body?.date ?? "") ||
+      a.revision - b.revision) : [];
     return (
       <article
         className="finance-record"
@@ -144,7 +154,7 @@ export default function CloudFinance({
         tabIndex={-1}
         key={r.collection + r.id}
       >
-        <strong>{r.body!.name}</strong>
+        <strong>{r.body!.name}{r.collection === "sales" && (r.body?.status === "Cancelado" || r.body?.cancelled) && " · Cancelada"}</strong>
         {r.collection === "bookings" && (
           <div className="badge-line">
             <span>{r.body?.status}</span>
@@ -158,7 +168,28 @@ export default function CloudFinance({
           </div>
         )}
         {r.collection === "bookings" && (
+          <details>
+            <summary>Histórico de recebimentos</summary>
+            {paymentHistory.length ? (
+              <ul>
+                {paymentHistory.map(({ id, body }) => (
+                  <li key={id}>
+                    {body?.date?.slice(0, 10).split("-").reverse().join("/")} ·{" "}
+                    {(body?.amount ?? 0) < 0 ? "Estorno" : "Recebimento"} · {money(body?.amount ?? 0)}
+                  </li>
+                ))}
+              </ul>
+            ) : <p>Nenhuma movimentação registrada.</p>}
+          </details>
+        )}
+        {r.collection === "bookings" && (
           <dl className="module-facts">
+            {r.body?.professional && (
+              <div>
+                <dt>Profissional</dt>
+                <dd>{professionals.find((p) => p.id === r.body?.professional)?.body?.name ?? "Cadastro indisponível"}</dd>
+              </div>
+            )}
             <div>
               <dt>Cliente</dt>
               <dd>
@@ -299,11 +330,23 @@ export default function CloudFinance({
                   <input name="amount" inputMode="decimal" required />
                 </label>
                 <select name="mode" aria-label="Movimentação">
-                  <option>Pagamento</option>
+                  {!r.body?.cancelled && <option>Pagamento</option>}
                   <option value="refund">Estorno</option>
                 </select>
                 <button>Salvar movimentação</button>
               </form>
+              {r.collection === "sales" && !r.body?.cancelled && (
+                <ConfirmAction
+                  title="Cancelar venda completa"
+                  triggerLabel="Cancelar venda completa"
+                  confirmLabel="Confirmar cancelamento"
+                  description={
+                    "Confirme que os itens restantes podem voltar ao estoque. O saldo a receber será baixado." +
+                    (r.body?.paid ? ` O caixa registrará um estorno de ${money(r.body.paid)}. Devolva esse valor ao cliente.` : "")
+                  }
+                  action={() => enqueue({ action: "saleCancel", target: r.id, expected: r.revision, date: today() })}
+                />
+              )}
               {r.collection === "sales" && (
                 <form
                   onSubmit={async (e) => {
@@ -398,7 +441,7 @@ export default function CloudFinance({
                 )}
               {r.collection === "bookings" &&
                 ["Agendado", "Confirmado"].includes(r.body?.status ?? "") && (
-                  <details>
+                  <details key={dropStart ?? r.revision} open={dropStart ? true : undefined}>
                     <summary>Remarcar atendimento</summary>
                     <form
                       onSubmit={async (e) => {
@@ -411,7 +454,9 @@ export default function CloudFinance({
                             expected: r.revision,
                             start: String(data.get("start")),
                             duration: Number(data.get("duration")),
+                            professional: String(data.get("professional") ?? ""),
                           });
+                          setDropStart(undefined);
                         } catch (error) {
                           notify(String(error));
                         }
@@ -423,7 +468,7 @@ export default function CloudFinance({
                           name="start"
                           type="datetime-local"
                           required
-                          defaultValue={r.body?.start?.slice(0, 16)}
+                          defaultValue={dropStart ?? r.body?.start?.slice(0, 16)}
                         />
                       </label>
                       <label>
@@ -437,6 +482,14 @@ export default function CloudFinance({
                           defaultValue={r.body?.duration ?? 60}
                         />
                       </label>
+                      {professionals.length > 0 && (
+                        <label>
+                          Profissional
+                          <select aria-label="Profissional" name="professional" defaultValue={r.body?.professional ?? ""}>
+                            <ProfessionalOptions records={professionals} current={r.body?.professional} />
+                          </select>
+                        </label>
+                      )}
                       <button>Salvar novo horário</button>
                     </form>
                   </details>
@@ -549,11 +602,16 @@ export default function CloudFinance({
           <CloudCalendar
             records={records}
             onAppointment={setAppointment}
+            moveAppointment={editable ? (id, proposed) => {
+              setDropStart(proposed);
+              setAppointment(id);
+            } : undefined}
             create={
               editable
-                ? (date, time = "09:00") => {
+                ? (date, time = "09:00", professional = "") => {
                     choose("booking");
                     setStart(date + "T" + time);
+                    setNewProfessional(professional);
                     if (operationPanel.current)
                       operationPanel.current.open = true;
                     requestAnimationFrame(() =>
@@ -564,6 +622,7 @@ export default function CloudFinance({
             }
           />
         )}
+        {editable && page === "/agenda" && <CloudProfessionals records={professionals} enqueue={enqueue} />}
         {editable && page !== "/servicos" && (
           <details className="operation-panel" ref={operationPanel}>
             <summary>
@@ -693,6 +752,14 @@ export default function CloudFinance({
                           }))}
                       />
                     ))}
+                    {professionals.length > 0 && (
+                      <label>
+                        Profissional
+                        <select aria-label="Profissional" name="professional" value={newProfessional} onChange={(e) => setNewProfessional(e.target.value)}>
+                          <ProfessionalOptions records={professionals} />
+                        </select>
+                      </label>
+                    )}
                     <label>
                       Início
                       <input
@@ -1029,7 +1096,10 @@ export default function CloudFinance({
             className="sheet appointment-sheet"
             ref={dialog}
             aria-labelledby="appointment-title"
-            onClose={() => setAppointment(undefined)}
+            onClose={() => {
+              setAppointment(undefined);
+              setDropStart(undefined);
+            }}
           >
             <div className="sheet-title">
               <h2 id="appointment-title">Detalhes do atendimento</h2>

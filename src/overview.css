@@ -715,10 +715,25 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
   margin-block: 0.6rem 1rem;
 }
+.calendar-cell.calendar-drop-target {
+  background: var(--overview-wash);
+  outline: 2px dashed var(--overview-gold);
+  outline-offset: -2px;
+}
+
+.calendar-event[draggable="true"] {
+  cursor: grab;
+}
+
 .field-grid,
 .calendar-filters {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   margin-block: 0.55rem;
+}
+@media (min-width: 768px) {
+  .calendar-filters:has(select[aria-label="Filtrar por profissional"]) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 .app-shell .module-facts {
   grid-template-columns: repeat(2, minmax(0, 1fr));

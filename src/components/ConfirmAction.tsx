@@ -8,11 +8,13 @@ export function ConfirmAction({
   description,
   action,
   confirmLabel = "Arquivar",
+  triggerLabel,
 }: {
   title: string;
   description: string;
   action: () => Promise<void>;
   confirmLabel?: string;
+  triggerLabel?: string;
 }) {
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
@@ -21,7 +23,7 @@ export function ConfirmAction({
       title={title}
       trigger={(open) => (
         <Button
-          size="icon"
+          size={triggerLabel ? "md" : "icon"}
           variant="destructive"
           type="button"
           aria-label={title}
@@ -32,6 +34,7 @@ export function ConfirmAction({
           }}
         >
           <Trash2 size={18} />
+          {triggerLabel}
         </Button>
       )}
     >

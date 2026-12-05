@@ -25,6 +25,7 @@ const monthLabel = (date: string) =>
     timeZone: "UTC",
   });
 const outflows = ["bills", "retirada", "prolabore"];
+export const cashDirection = (source?: string) => outflows.includes(source ?? "") ? -1 : 1;
 export function cashBuckets(records: Entity[], end: string, days: number) {
   const from = offsetDate(end, 1 - days),
     count = days <= 7 ? days : 6;
@@ -39,9 +40,8 @@ export function cashBuckets(records: Entity[], end: string, days: number) {
   }));
   for (const { collection, body } of records) {
     if (collection !== "entries" || !body?.date) continue;
-    const point = points.find(
-      (p) => body.date! >= p.start && body.date! <= p.end,
-    );
+    const date = body.date.slice(0, 10);
+    const point = points.find((p) => date >= p.start && date <= p.end);
     if (point)
       point[outflows.includes(body.source ?? "") ? "outcome" : "income"] +=
         body.amount ?? 0;
@@ -69,9 +69,11 @@ function line(values: number[], min: number, max: number) {
 export default function OverviewCashChart({
   records,
   range,
+  cumulative = false,
 }: {
   records: Entity[];
   range?: { from: string; to: string };
+  cumulative?: boolean;
 }) {
   const todayDate = today(),
     [days, setDays] = useState(30),
@@ -95,14 +97,22 @@ export default function OverviewCashChart({
     { income: 0, outcome: 0 },
   );
   const current = selected === undefined ? undefined : series[selected];
-  const values = series.flatMap((p) => [p.income, p.outcome]);
-  const hasData = values.some(Boolean);
+  const opening = cumulative && range
+    ? records.reduce((sum, { collection, body }) => {
+        if (collection !== "entries" || !body?.date || body.date.slice(0, 10) >= range.from) return sum;
+        return sum + cashDirection(body.source) * (body.amount ?? 0);
+      }, 0)
+    : 0;
+  let balance = opening;
+  const balances = cumulative ? series.map((p) => (balance += p.income - p.outcome)) : [];
+  const values = cumulative ? [opening, ...balances] : series.flatMap((p) => [p.income, p.outcome]);
+  const hasData = values.some(Boolean) || (cumulative && series.some((p) => p.income || p.outcome));
   const raw = Math.max(1, ...values.map(Math.abs));
   const step = 10 ** Math.floor(Math.log10(raw / 3));
   const max = Math.ceil(raw / (step * 3)) * step * 3,
     min = values.some((n) => n < 0) ? -max : 0;
   const income = line(
-      series.map((p) => p.income),
+      cumulative ? balances : series.map((p) => p.income),
       min,
       max,
     ),
@@ -120,8 +130,8 @@ export default function OverviewCashChart({
     <section className="overview-card overview-chart">
       <div className="overview-card-head">
         <div>
-          <h2>Movimento de caixa</h2>
-          <p>Entradas e saídas registradas</p>
+          <h2>{cumulative ? "Saldo acumulado de caixa" : "Movimento de caixa"}</h2>
+          <p>{cumulative ? "Saldo anterior e movimentações confirmadas" : "Entradas e saídas registradas"}</p>
         </div>
         {!range && (
           <NavLink
@@ -141,11 +151,11 @@ export default function OverviewCashChart({
                 (current.start !== current.end
                   ? " a " + monthLabel(current.end)
                   : "")
-              : "Saldo do período"}
+              : cumulative ? "Saldo final" : "Saldo do período"}
           </span>
           <strong>
             {money(
-              current
+              cumulative ? balances[selected ?? balances.length - 1] ?? opening : current
                 ? current.income - current.outcome
                 : totals.income - totals.outcome,
             )}
@@ -183,7 +193,7 @@ export default function OverviewCashChart({
                 viewBox={`0 0 ${width} ${height}`}
                 preserveAspectRatio="none"
                 role="img"
-                aria-label="Gráfico de entradas e saídas no período"
+                aria-label={cumulative ? "Gráfico do saldo acumulado" : "Gráfico de entradas e saídas no período"}
               >
                 <defs>
                   <linearGradient id={gradient} x1="0" y1="0" x2="0" y2="1">
@@ -225,7 +235,10 @@ export default function OverviewCashChart({
                   fill={"url(#" + gradient + ")"}
                 />
                 <path d={income} className="chart-income" />
-                <path d={outcome} className="chart-outcome" />
+                {!cumulative && <path d={outcome} className="chart-outcome" />}
+                {cumulative && balances.length === 1 && (
+                  <circle cx={chartX(0, 1)} cy={(height * (max - balances[0])) / (max - min)} r={5} fill="var(--overview-gold)" />
+                )}
                 {current && selected !== undefined && (
                   <line
                     x1={chartX(selected, series.length)}
@@ -244,15 +257,12 @@ export default function OverviewCashChart({
                   type="button"
                   aria-pressed={selected === i}
                   aria-label={
-                    monthLabel(p.start) +
-                    ": entradas " +
-                    money(p.income) +
-                    ", saídas " +
-                    money(p.outcome)
+                    cumulative ? monthLabel(p.end) + ", saldo " + money(balances[i]) :
+                      monthLabel(p.start) + ", entradas " + money(p.income) + ", saídas " + money(p.outcome)
                   }
                   onClick={() => setSelected(selected === i ? undefined : i)}
                 >
-                  {dayLabel(p.start)}
+                  {dayLabel(cumulative ? p.end : p.start)}
                 </button>
               ))}
             </div>
@@ -264,7 +274,12 @@ export default function OverviewCashChart({
           <span>Sem movimentações neste período</span>
         </div>
       )}
-      <div className="overview-chart-legend">
+      {cumulative ? (
+        <div className="overview-chart-legend">
+          <div><i /><span>Saldo inicial</span><strong>{money(opening)}</strong></div>
+          <div><i /><span>Variação no período</span><strong>{money(totals.income - totals.outcome)}</strong></div>
+        </div>
+      ) : <div className="overview-chart-legend">
         <div>
           <i />
           <span>Entradas</span>
@@ -275,7 +290,7 @@ export default function OverviewCashChart({
           <span>Saídas</span>
           <strong>{money(current?.outcome ?? totals.outcome)}</strong>
         </div>
-      </div>
+      </div>}
     </section>
   );
 }

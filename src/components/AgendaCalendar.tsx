@@ -1,7 +1,10 @@
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Button } from "./ui/button";
 import { today, type Appointment } from "../domain";
+type CalendarAppointment = Appointment & { calendarId?: string };
+const calendarId = (a: CalendarAppointment) => a.calendarId ?? String(a.id);
+const canMove = (a: CalendarAppointment) => ["Agendado", "Confirmado"].includes(a.status);
 const key = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 export function calendarRange(reference: string, view: string) {
@@ -27,17 +30,24 @@ export function AgendaCalendar({
   name,
   create,
   edit,
+  moveAppointment,
+  professionalName,
 }: {
   reference: string;
   onReference: (v: string) => void;
   view: string;
-  appointments: Appointment[];
+  appointments: CalendarAppointment[];
   blockedDays: Map<string, { reason: string | null }>;
   dayActions: ReactNode;
   name: (id: number) => string;
   create?: (date: string) => void;
   edit: (appointment: Appointment) => void;
+  moveAppointment?: (appointment: Appointment, date: string) => void;
+  professionalName?: (appointment: Appointment) => string | undefined;
 }) {
+  const [dragged, setDragged] = useState<string>();
+  const moving = appointments.find((a) => calendarId(a) === dragged && canMove(a));
+  const [dropDate, setDropDate] = useState<string>();
   const range = calendarRange(reference, view);
   const start = new Date(range.from + "T12:00:00"),
     end = new Date(range.to + "T12:00:00");
@@ -105,6 +115,7 @@ export function AgendaCalendar({
         {days.map((d) => {
           const date = key(d);
           const blocked = blockedDays.get(date);
+          const canDrop = Boolean(!blocked && moveAppointment && moving && moving.start.slice(0, 10) !== date);
           const list = appointments
             .filter((a) => a.start.slice(0, 10) === date)
             .sort((a, b) => a.start.localeCompare(b.start));
@@ -112,11 +123,29 @@ export function AgendaCalendar({
             <div
               className={
                 "calendar-cell " +
+                (dropDate === date ? "calendar-drop-target " : "") +
                 (date === today() ? "is-today " : "") +
                 (blocked ? "calendar-closed " : "") +
                 (date < range.from || date > range.to ? "outside" : "")
               }
               key={date}
+              onDragOver={(e) => {
+                if (!canDrop) return;
+                e.preventDefault();
+                e.dataTransfer.dropEffect = "move";
+                if (dropDate !== date) setDropDate(date);
+              }}
+              onDragLeave={(e) => {
+                if (!(e.relatedTarget instanceof Node) || !e.currentTarget.contains(e.relatedTarget))
+                  setDropDate((current) => current === date ? undefined : current);
+              }}
+              onDrop={(e) => {
+                if (!canDrop || !moving) return;
+                e.preventDefault();
+                setDragged(undefined);
+                setDropDate(undefined);
+                moveAppointment?.(moving, date);
+              }}
             >
               <div className="calendar-day-head">
                 <button
@@ -158,7 +187,17 @@ export function AgendaCalendar({
                 .map((a) => (
                   <button
                     className="calendar-event"
-                    key={a.id}
+                    key={calendarId(a)}
+                    draggable={Boolean(moveAppointment && view !== "day" && canMove(a))}
+                    onDragStart={(e) => {
+                      e.dataTransfer.effectAllowed = "move";
+                      e.dataTransfer.setData("text/plain", calendarId(a));
+                      setDragged(calendarId(a));
+                    }}
+                    onDragEnd={() => {
+                      setDragged(undefined);
+                      setDropDate(undefined);
+                    }}
                     onClick={() => edit(a)}
                   >
                     <strong>
@@ -166,6 +205,7 @@ export function AgendaCalendar({
                     </strong>
                     <small>
                       {name(a.service_id)} · {a.status}
+                      {professionalName?.(a) && <> · {professionalName(a)}</>}
                     </small>
                   </button>
                 ))}
