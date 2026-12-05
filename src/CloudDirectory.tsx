@@ -1,5 +1,6 @@
 import PremiumDashboard from "./PremiumDashboard";
-import { serviceSuggestions } from "./suggestions";
+import { practiceSuggestions } from "./aesthetics";
+import { ValuePicker } from "./components/ValuePicker";
 import Shell from "./Shell";
 import { useLocation } from "react-router-dom";
 
@@ -40,6 +41,7 @@ export default function CloudDirectory({
   const directory = page === "/clientes" || page === "/servicos",
     kind = page === "/servicos" ? "service" : "client";
   const [query, setQuery] = useState("");
+  const [formVersion, resetForm] = useState(0);
   const db = useMemo(
     () => new CloudCache(url, user, workspace),
     [url, user, workspace],
@@ -47,6 +49,7 @@ export default function CloudDirectory({
   const [records, show] = useState<Entity[]>([]),
     [pending, queue] = useState<Pending[]>([]),
     [status, notify] = useState("");
+  const [identityChecked, checkIdentity] = useState(false);
   const [edit, setEdit] = useState<Entity>(),
     [trigger, refresh] = useState(0);
   useEffect(
@@ -75,6 +78,7 @@ export default function CloudDirectory({
           await synchronize(client, db, workspace, ac.signal);
         } while (again);
         delay = 2000;
+        checkIdentity(true);
         notify("Sincronizado.");
       } catch (err) {
         if (!ac.signal.aborted)
@@ -131,17 +135,23 @@ export default function CloudDirectory({
       f = new FormData(form);
     const kind = String(f.get("kind"));
     const base = edit?.body?.kind === kind ? edit : undefined;
+    const name = String(f.get("name") ?? "").trim();
+    if (!name) {
+      notify("Informe o nome do cadastro.");
+      return;
+    }
     try {
       await db.enqueue({
         collection: "names",
         id: base?.id ?? crypto.randomUUID(),
         revision: base?.revision ?? 0,
         body: {
-          name: String(f.get("name")).trim(),
+          name,
           kind: kind === "service" ? "service" : "client",
         },
       });
       form.reset();
+      resetForm((v) => v + 1);
       setEdit(undefined);
       refresh((t) => t + 1);
     } catch {
@@ -184,6 +194,15 @@ export default function CloudDirectory({
           "/configuracoes": "Configurações",
         }[page] ?? "Página não encontrada"}
       </h1>
+      {page === "/" && editable && !identity && identityChecked && (
+        <CloudIdentity
+          name={name}
+          workspace={workspace}
+          db={db}
+          changed={() => refresh((t) => t + 1)}
+          onboarding
+        />
+      )}
       {page === "/" && (
         <PremiumDashboard
           records={records}
@@ -202,32 +221,47 @@ export default function CloudDirectory({
         <CloudIdentity
           key={identity?.revision ?? 0}
           entity={identity}
+          name={name}
           workspace={workspace}
           db={db}
           changed={() => refresh((t) => t + 1)}
         />
       )}
       {editable && directory && (
-        <form key={page + (edit?.id ?? "novo")} onSubmit={save}>
+        <form key={page + (edit?.id ?? "novo") + formVersion} onSubmit={save}>
           <fieldset>
             <input type="hidden" name="kind" value={kind} />
-            <label>
-              Nome
-              <input
+            {kind === "service" ? (
+              <ValuePicker
+                key={edit?.id ?? "new-service"}
+                label="Nome do serviço"
                 name="name"
-                list={kind === "service" ? "suggested-services" : undefined}
                 required
-                maxLength={100}
+                custom
                 defaultValue={edit?.body?.kind === kind ? edit.body.name : ""}
+                options={practiceSuggestions(
+                  identity?.body?.segment,
+                  "service",
+                  records
+                    .filter(
+                      (r) =>
+                        r.collection === "names" && r.body?.kind === "service",
+                    )
+                    .map((r) => r.body?.name ?? ""),
+                ).map((value) => ({ value, label: value }))}
               />
-            </label>
-            {kind === "service" && (
-              <datalist id="suggested-services">
-                {serviceSuggestions(identity?.body?.segment).map((s) => (
-                  <option key={s} value={s} />
-                ))}
-              </datalist>
+            ) : (
+              <label>
+                Nome
+                <input
+                  name="name"
+                  required
+                  maxLength={100}
+                  defaultValue={edit?.body?.kind === kind ? edit.body.name : ""}
+                />
+              </label>
             )}
+            <p role="status">{status.startsWith("Informe") ? status : ""}</p>
             <button>Salvar cadastro</button>
           </fieldset>
         </form>
@@ -333,6 +367,7 @@ export default function CloudDirectory({
         <CloudFinance
           key={page}
           page={page}
+          segment={identity?.body?.segment}
           records={records}
           db={db}
           editable={editable}

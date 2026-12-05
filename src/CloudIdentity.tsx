@@ -1,40 +1,73 @@
-import { segments } from "./suggestions";
 import { useState, type FormEvent } from "react";
-import { type CloudCache, type Entity } from "./cloud-sync";
+import { Check, Palette, ScanFace, Store } from "lucide-react";
+import type { CloudCache, Entity } from "./cloud-sync";
 import { identitySchema } from "./identity";
 import { identityTheme, themes } from "./themes";
+import {
+  areas,
+  decodePractice,
+  encodePractice,
+  type AreaId,
+} from "./aesthetics";
+import BrandImage from "./components/BrandImage";
+import { Button } from "./components/ui/button";
+
 export default function CloudIdentity({
   entity,
   workspace,
   db,
   changed,
+  name,
+  onboarding = false,
 }: {
   entity?: Entity;
   workspace: string;
   db: CloudCache;
   changed: () => void;
+  name: string;
+  onboarding?: boolean;
 }) {
   const current = entity?.body;
+  const original = decodePractice(current?.segment);
   const [draft, setDraft] = useState({
-    name: current?.name ?? "",
+    name: current?.name ?? name,
     palette: current?.palette ?? "",
     theme: current?.theme ?? "light",
     accent: current?.accent ?? "",
   });
   const [logo, setLogo] = useState(current?.logo ?? null),
-    [message, notify] = useState("");
+    [message, notify] = useState(""),
+    [busy, setBusy] = useState(false);
+  const [practice, setPractice] = useState(original),
+    [custom, setCustom] = useState(Boolean(original.custom));
+  const [stage, setStage] = useState("business");
+  const preset =
+    themes.find((t) => t.id === draft.palette) ??
+    themes[draft.theme === "dark" ? 1 : 0];
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const fields = Object.fromEntries(new FormData(event.currentTarget));
+    if (busy) return;
+    const data = Object.fromEntries(new FormData(event.currentTarget));
+    const segment =
+      JSON.stringify(practice) === JSON.stringify(original)
+        ? (current?.segment ?? "")
+        : encodePractice(
+            practice.selected,
+            practice.enabled,
+            custom ? practice.custom : "",
+          );
     const parsed = identitySchema.safeParse({
-      ...fields,
+      ...data,
+      ...draft,
+      segment,
       accent: draft.accent || undefined,
       logo: logo ?? undefined,
     });
     if (!parsed.success) {
-      notify("Revise os campos da identidade.");
+      notify("Revise o nome, a cor e o limite da área personalizada.");
       return;
     }
+    setBusy(true);
     try {
       await db.enqueue({
         collection: "identity",
@@ -43,166 +76,223 @@ export default function CloudIdentity({
         body: {
           ...parsed.data,
           logo,
-          accent:
-            parsed.data.accent ??
-            themes.find((t) => t.id === draft.palette)?.primary ??
-            themes[draft.theme === "dark" ? 1 : 0].primary,
+          accent: parsed.data.accent ?? preset.primary,
         },
       });
       changed();
-      notify("Identidade na fila de sincronização.");
+      notify("Identidade salva neste dispositivo. Aguardando sincronização.");
     } catch {
       notify("Conclua a sincronização da alteração anterior.");
+    } finally {
+      setBusy(false);
     }
   }
+  function toggle(id: AreaId) {
+    setPractice({
+      ...practice,
+      selected: practice.selected.includes(id)
+        ? practice.selected.filter((value) => value !== id)
+        : [...practice.selected, id],
+    });
+  }
   return (
-    <details>
-      <summary>Identidade visual</summary>
+    <details className="identity-editor" open={onboarding || undefined}>
+      <summary>
+        {onboarding
+          ? "Configurar meu espaço"
+          : "Estabelecimento, aparência e sugestões"}
+      </summary>
       <div className="identity-preview" style={identityTheme(draft)}>
         {logo && <img alt="Prévia do logo" src={logo} />}
         <div>
-          <small>Prévia da identidade</small>
+          <small>Prévia no painel</small>
           <strong>{draft.name || "Gestão Local"}</strong>
         </div>
       </div>
-      <form
-        onSubmit={save}
-        onChange={(event) => {
-          const fields = new FormData(event.currentTarget);
-          setDraft({
-            name: String(fields.get("name") ?? ""),
-            palette: String(fields.get("palette") ?? ""),
-            theme: fields.get("theme") === "dark" ? "dark" : "light",
-            accent: String(fields.get("accent") ?? ""),
-          });
-        }}
+      <div
+        className="segmented identity-steps"
+        role="group"
+        aria-label="Configuração do espaço"
       >
         {(
           [
-            ["name", "Nome"],
-            ["owner", "Responsável"],
-            ["segment", "Segmento"],
-            ["contact", "Contato"],
+            ["business", "Estabelecimento", Store],
+            ["practice", "Áreas", ScanFace],
+            ["appearance", "Aparência", Palette],
           ] as const
-        ).map(([k, label]) => (
-          <label key={k}>
+        ).map(([id, label, Icon]) => (
+          <Button
+            key={id}
+            type="button"
+            variant="ghost"
+            size="sm"
+            aria-pressed={stage === id}
+            onClick={() => setStage(id)}
+          >
+            <Icon size={16} />
             {label}
+          </Button>
+        ))}
+      </div>
+      <form onSubmit={save}>
+        <div className="identity-fields" hidden={stage !== "business"}>
+          <label>
+            Nome do estabelecimento
             <input
-              name={k}
-              list={k === "segment" ? "business-segments" : undefined}
-              required={k === "name"}
-              defaultValue={current?.[k]}
-              maxLength={k === "contact" ? 160 : 100}
+              name="name"
+              maxLength={100}
+              value={draft.name}
+              onChange={(e) => setDraft({ ...draft, name: e.target.value })}
             />
           </label>
-        ))}
-        <datalist id="business-segments">
-          {segments.map((segment) => (
-            <option key={segment} value={segment} />
-          ))}
-        </datalist>
-        <label>
-          Tema
-          <select
-            name="theme"
-            value={draft.theme}
-            onChange={(event) => {
-              event.stopPropagation();
-              setDraft({
-                ...draft,
-                theme: event.target.value === "dark" ? "dark" : "light",
-              });
-            }}
-          >
-            <option value="light">Claro</option>
-            <option value="dark">Escuro</option>
-          </select>
-        </label>
-        <label>
-          Paleta
-          <select
-            name="palette"
-            value={draft.palette}
-            onChange={(event) => {
-              event.stopPropagation();
-              setDraft({ ...draft, palette: event.target.value, accent: "" });
-            }}
-          >
-            <option value="">Padrão</option>
-            {themes.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
+          <label>
+            Responsável
+            <input name="owner" maxLength={100} defaultValue={current?.owner} />
+          </label>
+          <label>
+            Contato
+            <input
+              name="contact"
+              maxLength={160}
+              defaultValue={current?.contact}
+            />
+          </label>
+        </div>
+        <div className="identity-fields" hidden={stage !== "practice"}>
+          <p>
+            Escolha as áreas para receber sugestões ao cadastrar serviços e
+            produtos.
+          </p>
+          <div className="area-grid" role="group" aria-label="Áreas de atuação">
+            {areas.map(([id, label]) => (
+              <label className="area-choice" key={id}>
+                <input
+                  type="checkbox"
+                  checked={practice.selected.includes(id)}
+                  onChange={() => toggle(id)}
+                />
+                <span>{label}</span>
+                <Check size={16} />
+              </label>
             ))}
-          </select>
-        </label>
-        <label>
-          Destaque
-          <input
-            name="accent"
-            value={draft.accent}
-            placeholder="Cor da paleta"
-            maxLength={7}
-            pattern="#[0-9a-fA-F]{6}"
-            onChange={(e) => setDraft({ ...draft, accent: e.target.value })}
-          />
-        </label>
-        <label>
-          Seletor visual
-          <input
-            aria-label="Seletor de cor de destaque"
-            type="color"
-            value={
-              /^#[0-9a-f]{6}$/i.test(draft.accent)
-                ? draft.accent
-                : (themes.find((t) => t.id === draft.palette)?.primary ??
-                  "#79591F")
-            }
-            onChange={(e) => {
-              e.stopPropagation();
-              setDraft({ ...draft, accent: e.target.value });
-            }}
-          />
-        </label>
-        <label>
-          Logo
-          <input
-            type="file"
-            accept="image/png,image/jpeg,image/webp"
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              if (!file) return;
-              if (
-                file.size > 290000 ||
-                !["image/png", "image/jpeg", "image/webp"].includes(file.type)
-              ) {
-                notify("Selecione PNG, JPEG ou WebP até 290 KB.");
-                return;
+            <label className="area-choice">
+              <input
+                type="checkbox"
+                checked={custom}
+                onChange={(e) => {
+                  setCustom(e.target.checked);
+                  if (!e.target.checked)
+                    setPractice({ ...practice, custom: "" });
+                }}
+              />
+              <span>Outros</span>
+              <Check size={16} />
+            </label>
+          </div>
+          {custom && (
+            <label>
+              Outra área de atuação
+              <input
+                maxLength={92}
+                value={practice.custom}
+                onChange={(e) =>
+                  setPractice({ ...practice, custom: e.target.value })
+                }
+              />
+            </label>
+          )}
+          <label className="switch-line">
+            <input
+              type="checkbox"
+              checked={practice.enabled}
+              onChange={(e) =>
+                setPractice({ ...practice, enabled: e.target.checked })
               }
-              const reader = new FileReader();
-              reader.onload = () => setLogo(String(reader.result));
-              reader.onerror = () => notify("Erro de leitura.");
-              reader.readAsDataURL(file);
-            }}
-          />
-        </label>
-        {logo && (
-          <button type="button" onClick={() => setLogo(null)}>
-            Remover logo
-          </button>
-        )}
-        <div className="quick-links">
-          <button
+            />
+            Ativar sugestões de serviços e materiais
+          </label>
+        </div>
+        <div className="identity-fields" hidden={stage !== "appearance"}>
+          <BrandImage logo={logo} onChange={setLogo} />
+          <label>
+            Tema
+            <select
+              value={draft.theme}
+              onChange={(e) =>
+                setDraft({
+                  ...draft,
+                  theme: e.target.value === "dark" ? "dark" : "light",
+                })
+              }
+            >
+              <option value="light">Claro</option>
+              <option value="dark">Escuro</option>
+            </select>
+          </label>
+          <label>
+            Paleta
+            <select
+              value={draft.palette}
+              onChange={(e) =>
+                setDraft({ ...draft, palette: e.target.value, accent: "" })
+              }
+            >
+              <option value="">Padrão do tema</option>
+              {themes.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Destaque
+            <input
+              value={draft.accent}
+              placeholder="Cor da paleta"
+              maxLength={7}
+              onChange={(e) => setDraft({ ...draft, accent: e.target.value })}
+            />
+          </label>
+          <label>
+            Seletor de cor
+            <input
+              type="color"
+              value={
+                /^#[0-9a-f]{6}$/i.test(draft.accent)
+                  ? draft.accent
+                  : preset.primary
+              }
+              onChange={(e) => setDraft({ ...draft, accent: e.target.value })}
+            />
+          </label>
+          <Button
             type="button"
-            className="secondary"
+            variant="ghost"
             onClick={() =>
               setDraft({ ...draft, palette: "", theme: "light", accent: "" })
             }
           >
             Restaurar tema padrão
-          </button>
-          <button>Salvar identidade</button>
+          </Button>
         </div>
+        {onboarding && stage !== "appearance" ? (
+          <Button
+            type="button"
+            variant="secondary"
+            key="continue"
+            onClick={(event) => {
+              event.preventDefault();
+              setStage(stage === "business" ? "practice" : "appearance");
+            }}
+          >
+            Continuar
+          </Button>
+        ) : (
+          <Button key="save" type="submit" disabled={busy}>
+            {busy ? "Salvando…" : "Salvar identidade"}
+          </Button>
+        )}
       </form>
       <p role="status">{message}</p>
     </details>

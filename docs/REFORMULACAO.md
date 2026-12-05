@@ -19,3 +19,13 @@ O tema inicial é Golden White. Midnight Gold, Rose Elegance, Soft Nude, Emerald
 As imagens do Playwright usam registros fictícios. O teste valida larguras de 320, 360, 390, 430, 768, 1024, 1366 e 1920 px com Edge em desktop. A reprodução é feita com `node verify-cloud.mjs` e a variável opcional `GL_SCREENSHOTS` apontada para uma pasta de capturas. A instalação e o teclado em iPhone ou Android físicos exigem validação separada. O ícone e o nome instalado da PWA continuam definidos pelo manifesto.
 
 Esta etapa não requer migration. As telas novas mantêm as chamadas e a autorização existentes. O checklist registra cobertura parcial onde um item do briefing depende de trabalho adicional.
+
+## Refinamento para beleza e estética
+
+No primeiro acesso de um estabelecimento sem identidade configurada, editores e proprietários podem abrir a configuração inicial no painel. O mesmo editor fica em Configurações, em **Estabelecimento, aparência e sugestões**. As áreas selecionadas e a ativação das sugestões são sincronizadas no campo de segmento da identidade. O formato preserva a leitura de segmentos legados e dispensa migration. O painel e o menu continuam com preferências individuais por conta e estabelecimento no navegador.
+
+Os seletores pesquisáveis oferecem sugestões por área e a opção **Outros** para escrever um nome próprio. Os nomes salvos em serviços, produtos e despesas voltam a aparecer nas respectivas sugestões. O seletor também facilita escolher clientes, serviços e produtos em agendamentos, compras e vendas. As listas não geram registros nem atribuem preços automaticamente. A descrição sugerida de uma despesa é um dado do lançamento. A classificação compartilhada em categorias ainda exige um campo próprio.
+
+O editor carrega PNG, JPEG ou WebP de até 12 MB e gera JPEG quadrado de 384 × 384 com zoom e reposicionamento. Essa imagem usa o campo de logo existente e aparece no cabeçalho e nas exportações que aceitam a marca. O nome comercial também é o nome exibido no painel. A PWA instalada segue o manifesto do produto.
+
+O roteiro comercial do Edge exercita login, menu, persistência, onboarding e os seletores com dados sintéticos. As capturas ficam no diretório indicado por `GL_SCREENSHOTS`. Google OAuth, Drive conectado a uma conta real e teclado em aparelhos físicos requerem homologação própria.

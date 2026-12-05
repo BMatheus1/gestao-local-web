@@ -154,7 +154,8 @@ try {
   if (shots)
     await page.screenshot({
       path: join(shots, "login-desktop.png"),
-      fullPage: true, animations: "disabled",
+      fullPage: true,
+      animations: "disabled",
     });
   await page.getByRole("button", { name: "Entrar com senha" }).click();
   await expect(page.getByText("Informe um e-mail válido.")).toBeVisible();
@@ -209,7 +210,8 @@ try {
     if (shots)
       await page.screenshot({
         path: join(shots, i ? "painel-mobile.png" : "painel-desktop.png"),
-        fullPage: true, animations: "disabled",
+        fullPage: true,
+        animations: "disabled",
       });
     if (i) {
       await page.getByText("Personalizar painel").click();
@@ -225,7 +227,8 @@ try {
       if (shots)
         await page.screenshot({
           path: join(shots, "menu-mobile.png"),
-          fullPage: true, animations: "disabled",
+          fullPage: true,
+          animations: "disabled",
         });
       await page.getByRole("link", { name: "Estoque", exact: true }).click();
       await expect(
@@ -257,6 +260,111 @@ try {
     await expect(
       page.getByRole("heading", { name: "Loja " + i }),
     ).toBeVisible();
+    if (i) {
+      await expect(
+        page.getByText("Tudo atualizado", { exact: true }),
+      ).toBeVisible();
+      await page.getByLabel("Nome do estabelecimento").fill("Estúdio Aurea");
+      await page
+        .getByRole("button", { name: "Continuar", exact: true })
+        .click();
+      await page
+        .getByRole("checkbox", { name: "Lash design e extensão de cílios" })
+        .check();
+      await page
+        .getByRole("checkbox", { name: "Estética facial e limpeza de pele" })
+        .check();
+      await page.getByRole("checkbox", { name: "Outros", exact: true }).check();
+      await page.getByLabel("Outra área de atuação").fill("Bem-estar");
+      if (shots)
+        await page.screenshot({
+          path: join(shots, "areas-mobile.png"),
+          animations: "disabled",
+        });
+      await page
+        .getByRole("button", { name: "Continuar", exact: true })
+        .click();
+      await page.getByRole("button", { name: "Selecionar imagem" }).click();
+      const png = await page.evaluate(() => {
+        const c = document.createElement("canvas");
+        c.width = 700;
+        c.height = 260;
+        const ctx = c.getContext("2d");
+        ctx.fillStyle = "#ccae78";
+        ctx.fillRect(0, 0, 700, 260);
+        ctx.fillStyle = "#4c3326";
+        ctx.fillRect(270, 65, 150, 130);
+        return c.toDataURL().split(",")[1];
+      });
+      await page.getByLabel("Arquivo da imagem").setInputFiles({
+        name: "logo.png",
+        mimeType: "image/png",
+        buffer: Buffer.from(png, "base64"),
+      });
+      await expect(page.getByAltText("Prévia do enquadramento")).toBeVisible();
+      await page.getByLabel("Zoom", { exact: true }).fill("1.25");
+      if (shots)
+        await page.screenshot({
+          path: join(shots, "enquadramento-mobile.png"),
+          animations: "disabled",
+        });
+      await page.getByRole("button", { name: "Usar enquadramento" }).click();
+      await expect(page.getByAltText("Prévia do logo")).toHaveAttribute(
+        "src",
+        /^data:image\/jpeg/,
+      );
+      await page.getByRole("button", { name: "Salvar identidade" }).click();
+      await expect(
+        page.getByRole("heading", { name: "Estúdio Aurea" }),
+      ).toBeVisible();
+      expect(
+        await page
+          .locator(".shell-header img")
+          .evaluate((img) => [img.naturalWidth, img.naturalHeight]),
+      ).toEqual([384, 384]);
+      await page.reload();
+      await expect(
+        page.getByRole("heading", { name: "Estúdio Aurea" }),
+      ).toBeVisible();
+      await page.getByRole("button", { name: "Mais", exact: true }).click();
+      await page.getByRole("link", { name: "Serviços", exact: true }).click();
+      await page
+        .getByRole("button", { name: "Nome do serviço", exact: true })
+        .click();
+      await page
+        .getByRole("searchbox", { name: "Pesquisar nome do serviço" })
+        .fill("lifting");
+      await expect(
+        page.getByRole("button", { name: "Lash lifting", exact: true }),
+      ).toBeVisible();
+      if (shots)
+        await page.screenshot({
+          path: join(shots, "seletor-mobile.png"),
+          animations: "disabled",
+        });
+      await page
+        .getByRole("button", { name: "Outros · Escrever opção" })
+        .click();
+      await page
+        .getByRole("textbox", { name: "Nome do serviço", exact: true })
+        .fill("Atendimento personalizado");
+      await page.getByRole("button", { name: "Salvar cadastro" }).click();
+      await expect(
+        page.getByText("Atendimento personalizado", { exact: true }),
+      ).toBeVisible();
+      await page.getByRole("button", { name: "Mais", exact: true }).click();
+      await page.getByRole("link", { name: "Estoque", exact: true }).click();
+      await page
+        .getByRole("button", { name: "Produto ou material", exact: true })
+        .click();
+      await page
+        .getByRole("searchbox", { name: "Pesquisar produto ou material" })
+        .fill("sérum");
+      await expect(
+        page.getByRole("button", { name: "Sérum", exact: true }),
+      ).toBeVisible();
+      await page.getByRole("button", { name: "Fechar seletor" }).click();
+    }
     await page.getByRole("button", { name: "Abrir menu da conta" }).click();
     await page.getByText("Sair ou trocar de conta").click();
     await expect(page.getByRole("heading", { name: "Entrar" })).toBeVisible();

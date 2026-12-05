@@ -1,3 +1,5 @@
+import { practiceSuggestions } from "./aesthetics";
+import { ValuePicker } from "./components/ValuePicker";
 import { units } from "./suggestions";
 import CloudCalendar from "./CloudCalendar";
 import CloudRecipe from "./CloudRecipe";
@@ -11,12 +13,14 @@ export default function CloudFinance({
   db,
   records,
   page,
+  segment,
   editable,
   changed,
 }: {
   db: CloudCache;
   records: Entity[];
   page: string;
+  segment?: string;
   editable: boolean;
   changed: () => void;
 }) {
@@ -31,6 +35,7 @@ export default function CloudFinance({
   const [action, choose] = useState(allowed[0]),
     [message, notify] = useState(""),
     [busy, lock] = useState(false);
+  const [formVersion, resetForm] = useState(0);
   const [newStart, setStart] = useState("");
   const [filter, setFilter] = useState("");
   const matches = (name?: string) =>
@@ -72,6 +77,8 @@ export default function CloudFinance({
         target: trade ? field("item") : crypto.randomUUID(),
         date: today(),
       };
+      if (trade && !cmd.target) throw Error("Selecione um produto.");
+      if (!trade && !field("name").trim()) throw Error("Informe a descrição.");
       if (trade) {
         cmd.quantity = convert(
           quantity(field("quantity")),
@@ -85,12 +92,16 @@ export default function CloudFinance({
       if (action === "booking") {
         cmd.client = field("client");
         cmd.service = field("service");
+        if (!cmd.client || !cmd.service)
+          throw Error("Selecione cliente e serviço.");
         cmd.start = field("start");
         cmd.duration = Number(field("duration"));
       }
       if (action !== "sell") cmd.amount = cents(field("amount"));
       await enqueue(cmd);
       form.reset();
+      resetForm((v) => v + 1);
+      setStart("");
     } catch (err) {
       notify(String(err));
     } finally {
@@ -132,7 +143,7 @@ export default function CloudFinance({
         />
       )}
       {editable && page !== "/servicos" && (
-        <form onSubmit={save}>
+        <form key={formVersion} onSubmit={save}>
           <fieldset disabled={busy}>
             <label>
               Operação
@@ -157,16 +168,15 @@ export default function CloudFinance({
             </label>
             {action === "sell" || action === "buy" ? (
               <>
-                <label>
-                  Produto
-                  <select name="item" required>
-                    {items.map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.body?.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <ValuePicker
+                  label="Produto"
+                  name="item"
+                  required
+                  options={items.map((r) => ({
+                    value: r.id,
+                    label: r.body?.name ?? r.id,
+                  }))}
+                />
                 <label>
                   Quantidade
                   <input required name="quantity" />
@@ -176,6 +186,27 @@ export default function CloudFinance({
                   <input name="paid" defaultValue="0" required />
                 </label>
               </>
+            ) : action === "item" || action === "expense" ? (
+              <ValuePicker
+                key={action}
+                label={
+                  action === "item"
+                    ? "Produto ou material"
+                    : "Descrição da despesa"
+                }
+                name="name"
+                required
+                custom
+                options={practiceSuggestions(
+                  segment,
+                  action,
+                  action === "item"
+                    ? items.map((r) => r.body?.name ?? "")
+                    : charges
+                        .filter((r) => r.collection === "bills")
+                        .map((r) => r.body?.name ?? ""),
+                ).map((value) => ({ label: value, value }))}
+              />
             ) : (
               <label>
                 Descrição
@@ -206,22 +237,21 @@ export default function CloudFinance({
             {action === "booking" && (
               <>
                 {(["client", "service"] as const).map((kind) => (
-                  <label key={kind}>
-                    {kind === "client" ? "Cliente" : "Serviço"}
-                    <select required name={kind}>
-                      <option value="">Selecionar</option>
-                      {records
-                        .filter(
-                          (r) =>
-                            r.collection === "names" && r.body?.kind === kind,
-                        )
-                        .map((r) => (
-                          <option key={r.id} value={r.id}>
-                            {r.body?.name}
-                          </option>
-                        ))}
-                    </select>
-                  </label>
+                  <ValuePicker
+                    key={kind}
+                    label={kind === "client" ? "Cliente" : "Serviço"}
+                    name={kind}
+                    required
+                    options={records
+                      .filter(
+                        (r) =>
+                          r.collection === "names" && r.body?.kind === kind,
+                      )
+                      .map((r) => ({
+                        value: r.id,
+                        label: r.body?.name ?? r.id,
+                      }))}
+                  />
                 ))}
                 <label>
                   Início

@@ -309,7 +309,7 @@ export default function CloudApp() {
         <div className="auth-brand">
           <Layers3 /> Gestão Local
         </div>
-        <p>Agenda, caixa e estoque em um só lugar.</p>
+        <p>A gestão do seu espaço de beleza e estética.</p>
         <div className="auth-rule" />
       </div>
       <section className="auth-card">

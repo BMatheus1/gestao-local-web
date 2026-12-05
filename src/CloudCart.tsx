@@ -1,3 +1,4 @@
+import { ValuePicker } from "./components/ValuePicker";
 import { useState, type FormEvent } from "react";
 import type { Command, Entity } from "./cloud-sync";
 import { cents, quantity, today } from "./domain";
@@ -13,6 +14,7 @@ export default function CloudCart({
   const [lines, setLines] = useState([crypto.randomUUID()]),
     [status, notify] = useState(""),
     [busy, lock] = useState(false);
+  const [formVersion, resetForm] = useState(0);
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
@@ -24,6 +26,8 @@ export default function CloudCart({
         item: String(f.get("item" + k)),
         quantity: quantity(String(f.get("quantity" + k))),
       }));
+      if (basket.some((line) => !line.item))
+        throw Error("Selecione o produto de cada linha.");
       if (new Set(basket.map((l) => l.item)).size !== basket.length)
         throw Error("Use uma linha por produto.");
       await enqueue({
@@ -39,6 +43,7 @@ export default function CloudCart({
       });
       setLines([crypto.randomUUID()]);
       form.reset();
+      resetForm((v) => v + 1);
       notify("Venda enviada à fila.");
     } catch (err) {
       notify(String(err));
@@ -49,31 +54,31 @@ export default function CloudCart({
   return (
     <details>
       <summary>Venda com itens e parcelas</summary>
-      <form onSubmit={save}>
+      <form key={formVersion} onSubmit={save}>
         <fieldset disabled={busy}>
-          <label>
-            Cliente
-            <select name="client">
-              <option value="">Sem identificação</option>
-              {clients.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.body?.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          <ValuePicker
+            label="Cliente"
+            name="client"
+            options={clients.map((c) => ({
+              value: c.id,
+              label: c.body?.name ?? c.id,
+            }))}
+          />
           {lines.map((k) => (
             <div key={k}>
-              <label>
-                Produto
-                <select name={"item" + k} required>
-                  {items.map((i) => (
-                    <option key={i.id} value={i.id}>
-                      {i.body?.name} ({i.body?.unit ?? "un"})
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <ValuePicker
+                label="Produto"
+                name={"item" + k}
+                required
+                options={items.map((i) => ({
+                  value: i.id,
+                  label:
+                    (i.body?.name ?? i.id) +
+                    " (" +
+                    (i.body?.unit ?? "un") +
+                    ")",
+                }))}
+              />
               <label>
                 Quantidade
                 <input required name={"quantity" + k} />

@@ -21,7 +21,19 @@ const indicators = [
   ["Valor em estoque", "/estoque", Boxes],
   ["Clientes", "/clientes", Users],
 ] as const;
-const initial = { order: indicators.map((_, i) => i), hidden: [] as number[] };
+const shortcuts = [
+  ["/agenda", "Novo agendamento"],
+  ["/clientes", "Novo cliente"],
+  ["/vendas", "Nova venda"],
+  ["/financeiro", "Registrar despesa"],
+  ["/estoque", "Novo produto"],
+  ["/servicos", "Novo serviço"],
+] as const;
+const initial = {
+  shortcuts: shortcuts.slice(0, 4).map(([key]) => String(key)),
+  order: indicators.map((_, i) => i),
+  hidden: [] as number[],
+};
 export default function PremiumDashboard({
   records,
   scope,
@@ -48,7 +60,15 @@ export default function PremiumDashboard({
             Number(i) < indicators.length,
         )
       )
-        return p as typeof initial;
+        return {
+          ...initial,
+          ...p,
+          shortcuts: Array.isArray(p.shortcuts)
+            ? p.shortcuts.filter((key: unknown) =>
+                shortcuts.some(([path]) => path === key),
+              )
+            : initial.shortcuts,
+        } as typeof initial;
     } catch {
       /* Use defaults when storage is unavailable. */
     }
@@ -171,6 +191,28 @@ export default function PremiumDashboard({
               </button>
             </div>
           ))}
+          {editable && (
+            <fieldset>
+              <legend>Atalhos no painel</legend>
+              {shortcuts.map(([key, label]) => (
+                <label className="switch-line" key={key}>
+                  <input
+                    type="checkbox"
+                    checked={prefs.shortcuts.includes(key)}
+                    onChange={(e) =>
+                      save({
+                        ...prefs,
+                        shortcuts: e.target.checked
+                          ? [...prefs.shortcuts, key]
+                          : prefs.shortcuts.filter((path) => path !== key),
+                      })
+                    }
+                  />
+                  {label}
+                </label>
+              ))}
+            </fieldset>
+          )}
           <button
             type="button"
             className="secondary"
@@ -199,11 +241,14 @@ export default function PremiumDashboard({
           })}
       </div>
       {editable && (
-        <div className="quick-links">
-          <NavLink to="/agenda">Novo agendamento</NavLink>
-          <NavLink to="/clientes">Novo cliente</NavLink>
-          <NavLink to="/vendas">Nova venda</NavLink>
-          <NavLink to="/financeiro">Registrar despesa</NavLink>
+        <div className="quick-links dashboard-shortcuts">
+          {shortcuts
+            .filter(([key]) => prefs.shortcuts.includes(key))
+            .map(([key, label]) => (
+              <NavLink key={key} to={key}>
+                {label}
+              </NavLink>
+            ))}
         </div>
       )}
       <div className="dashboard-grid">
