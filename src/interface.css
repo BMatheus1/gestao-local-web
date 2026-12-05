@@ -1,254 +1,610 @@
 :root {
   font-family: Inter, "Segoe UI", sans-serif;
-  color: #193833;
+  --paper: #fff;
+  --canvas: #f8f7f4;
+  --text: #232323;
+  --gold: #79591f;
+  --gold-soft: #f0e7d4;
+  --border: #e6e2d9;
+  --radius: 12px;
+  --control: 44px;
+  --ease: 180ms ease;
+  color: var(--text);
 }
-.auth-page {
-  min-height: 100dvh;
-  display: grid;
-  place-items: center;
-  padding: 1.25rem;
-  background:
-    radial-gradient(ellipse at 15% 15%, #c6ddc9, transparent 48%),
-    linear-gradient(135deg, #eff4ec, #f9f8f2);
+.workspace.app-shell {
+  --surface: var(--theme-surface, var(--paper));
+  --background: var(--theme-background, var(--canvas));
+  --ink: var(--theme-text, var(--text));
+  --line: var(--theme-border, var(--border));
+  --accent: var(--theme-primary, var(--gold));
+  --accent-soft: var(--theme-selection, var(--gold-soft));
+  --muted: var(--theme-muted, #62605a);
+  font-family: inherit;
 }
-.auth-card {
-  width: min(100%, 27rem);
-  background: #fff;
-  border: 1px solid #c7d5ce;
-  border-radius: 20px;
-  box-shadow: 0 18px 55px #163d3414;
-  padding: clamp(1.5rem, 4vw, 3rem);
-  color: #203a34;
+.app-shell h1,
+.auth-page h1,
+.auth-intro p {
+  font-family: Georgia, serif;
+  letter-spacing: -0.045em;
+  font-weight: 500;
 }
-.auth-brand,
+.app-shell h1 {
+  font-size: clamp(2rem, 3vw, 3.15rem);
+  margin: 0 0 1.25rem;
+}
+.workspace.app-shell aside {
+  background: var(--surface);
+  color: var(--ink);
+  padding: 1.15rem;
+  border-right: 1px solid var(--line);
+}
 .shell-brand,
-.account,
-.shell-header > div,
 .nav-toggle,
-.account button,
-.app-shell nav a {
+.app-shell nav a,
+.account,
+.shell-header,
+.establishment,
+.header-actions,
+.sheet-title,
+.metric-label,
+.card-head,
+.record-row,
+.dashboard-toolbar,
+.quick-links,
+.directory-row {
   display: flex;
   align-items: center;
   gap: 0.65rem;
 }
+.shell-brand {
+  min-height: 44px;
+  color: var(--accent);
+  white-space: nowrap;
+}
+.desktop-nav nav {
+  display: grid;
+  gap: 1rem;
+}
+.nav-group {
+  display: grid;
+  gap: 0.18rem;
+}
+.nav-group p {
+  color: var(--muted);
+  font-size: 0.72rem;
+  padding: 0.3rem 0.55rem;
+  text-transform: uppercase;
+  letter-spacing: 0.085em;
+  font-weight: 700;
+}
+.app-shell nav a {
+  min-height: var(--control);
+  padding: 0.5rem 0.65rem;
+  border-radius: 8px;
+  text-decoration: none;
+  font-size: 0.89rem;
+  font-weight: 600;
+}
+.workspace.app-shell nav a.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.app-shell nav a:hover {
+  background: var(--theme-hover);
+}
+.app-shell button,
+.auth-card button {
+  min-height: var(--control);
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.app-shell button.secondary,
+.app-shell .nav-toggle {
+  background: var(--surface);
+  color: var(--accent);
+  border-color: var(--line);
+}
+.app-shell button.danger {
+  background: var(--surface);
+  border-color: #b34a4a;
+  color: #a32b2b;
+}
+.app-shell[data-theme="dark"] button.danger {
+  color: #ffabab;
+}
+.app-shell button.icon-button {
+  min-width: 44px;
+  padding: 0.5rem;
+  display: grid;
+  place-items: center;
+}
+.app-shell button:disabled,
+.auth-card button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.app-shell input:not([type="checkbox"]):not([type="radio"]),
+.app-shell select,
+.app-shell textarea,
+.auth-card input {
+  min-height: var(--control);
+  min-width: 0;
+  max-width: 100%;
+  padding: 0.6rem 0.75rem;
+  color: inherit;
+  border: 1px solid var(--line, #bcb3a3);
+  background: var(--surface, #fff);
+  border-radius: 8px;
+}
+.app-shell input[type="checkbox"] {
+  appearance: auto;
+  accent-color: var(--accent);
+  width: 1.1rem;
+  height: 1.1rem;
+}
+.app-shell label,
+.auth-card label {
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+:where(a, button, input, select, summary, textarea):focus-visible {
+  outline: 2px solid var(--accent, var(--gold));
+  outline-offset: 3px;
+}
+.shell-header {
+  min-height: 68px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  padding: 0.7rem clamp(1rem, 3vw, 3rem);
+}
+.shell-header img,
+.brand-mark {
+  width: 36px;
+  height: 36px;
+  object-fit: contain;
+  border-radius: 8px;
+}
+.brand-mark,
+.avatar {
+  background: var(--accent-soft);
+  color: var(--accent);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+.account-button {
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+}
+.sync-pill {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.app-shell .shell-body {
+  min-width: 0;
+}
+.app-shell main {
+  max-width: 92rem;
+  margin: auto;
+  padding: clamp(1rem, 3vw, 2.5rem);
+}
+.app-shell section,
+.app-shell details,
+.app-shell main > form,
+.dash-metrics > a {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: clamp(0.8rem, 2vw, 1.25rem);
+  max-width: 100%;
+  margin: 0.7rem 0;
+}
+.app-shell section {
+  overflow-x: auto;
+}
+.app-shell form > fieldset {
+  gap: 0.85rem;
+}
+.app-shell form:has(button:focus-visible) {
+  scroll-margin: 1rem;
+}
+.app-shell summary {
+  display: list-item;
+}
+.app-shell summary svg {
+  display: inline-block;
+  vertical-align: middle;
+}
+.app-shell td,
+.app-shell th {
+  padding: 0.55rem;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+.app-shell h3 {
+  margin: 1.15rem 0 0.5rem;
+  font-weight: 700;
+}
+.dash-metrics,
+.dashboard-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12.5rem), 1fr));
+  gap: 0.75rem;
+}
+.dashboard-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+}
+.dash-metrics > a {
+  display: grid;
+  gap: 0.9rem;
+  color: var(--ink);
+  text-decoration: none;
+  margin: 0;
+}
+.dash-metrics strong {
+  font-size: clamp(1.35rem, 3vw, 1.85rem);
+  font-variant-numeric: tabular-nums;
+}
+.metric-label {
+  font-size: 0.84rem;
+  color: var(--muted);
+}
+.dashboard-toolbar,
+.card-head,
+.record-row {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.card-head h2 {
+  margin: 0;
+}
+.dashboard-toolbar {
+  margin-bottom: 0.8rem;
+}
+.quick-links {
+  flex-wrap: wrap;
+  margin: 1rem 0;
+}
+.quick-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0.4rem 0.65rem;
+  color: var(--accent);
+  font-weight: 650;
+}
+.preference-line {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 0.4rem;
+  align-items: center;
+  margin: 0.4rem 0;
+}
+.preference-line label {
+  display: flex;
+  align-items: center;
+}
+.empty-state {
+  padding: 1rem 0;
+  color: var(--muted);
+}
+.record-row {
+  padding: 0.65rem 0;
+  border-bottom: 1px solid var(--line);
+}
+.directory-row {
+  flex-wrap: wrap;
+}
+.directory-row strong {
+  flex: 1;
+}
+.avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  font-weight: 700;
+}
+.identity-preview {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  background: var(--theme-background);
+  color: var(--theme-text);
+  border-left: 4px solid var(--theme-primary);
+  border-radius: 8px;
+  margin: 0 0 1rem;
+  padding: 1rem;
+}
+.identity-preview div {
+  display: grid;
+}
+.identity-preview small {
+  color: var(--theme-muted);
+}
+.identity-preview img {
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
+}
+.mobile-nav {
+  display: none;
+}
+.sheet {
+  margin: auto;
+  width: min(92vw, 28rem);
+  max-height: 85dvh;
+  overflow: auto;
+  background: var(--surface);
+  color: var(--ink);
+  padding: 1.2rem;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.sheet::backdrop {
+  background: #1c191465;
+}
+.sheet-title {
+  justify-content: space-between;
+}
+.sheet-title h2 {
+  margin: 0;
+}
+.sheet .account {
+  flex-wrap: wrap;
+  margin: 1rem 0;
+}
+.sheet nav {
+  display: grid;
+  gap: 0.35rem;
+}
+.skip {
+  position: fixed;
+  left: 1rem;
+  top: -10rem;
+  z-index: 10;
+}
+.skip:focus {
+  top: 1rem;
+  background: var(--surface);
+  padding: 0.75rem;
+}
+.auth-page {
+  min-height: 100dvh;
+  display: grid;
+  grid-template-columns: minmax(14rem, 25rem) minmax(18rem, 28rem);
+  place-content: center;
+  align-items: center;
+  gap: clamp(2rem, 8vw, 7rem);
+  background: var(--canvas);
+  padding: clamp(1.1rem, 5vw, 5rem);
+}
+.auth-intro p {
+  font-size: clamp(2.3rem, 5vw, 4.6rem);
+  line-height: 1.02;
+  margin: 1.25rem 0;
+}
+.auth-rule {
+  background: var(--gold);
+  width: 3.5rem;
+  height: 3px;
+}
+.auth-card {
+  background: white;
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: 0 8px 24px #2b1f100b;
+  padding: clamp(1.15rem, 4vw, 2.4rem);
+  min-width: 0;
+}
 .auth-brand {
-  color: #30634e;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  color: var(--gold);
   font-weight: 700;
 }
 .auth-card h1 {
-  font-size: 2.15rem;
-  letter-spacing: -0.045em;
-  margin: 1rem 0 1.4rem;
-}
-.auth-card input,
-.app-shell input,
-.app-shell select,
-.app-shell textarea {
-  border: 1px solid var(--line, #afc2b7);
-  background: var(--surface, #fff);
-  color: inherit;
-  border-radius: 0.5rem;
-  min-height: 2.65rem;
-  padding: 0.55rem 0.75rem;
-}
-.auth-card label,
-.app-shell label {
-  font-size: 0.88rem;
-  font-weight: 600;
+  font-size: 2.3rem;
+  margin: 1rem 0;
 }
 .auth-card input {
   width: 100%;
 }
 .pass-field {
-  display: flex;
-  align-items: center;
   position: relative;
 }
 .pass-field input {
-  padding-right: 3rem;
+  padding-right: 3rem !important;
 }
 .pass-field button {
   position: absolute;
   right: 0.2rem;
-  padding: 0.6rem;
+  top: 0;
+  padding: 0.55rem;
   background: transparent;
-  color: #245641;
+  color: var(--gold);
 }
 .auth-card fieldset > button {
   width: 100%;
-  font-weight: 600;
 }
-.auth-submit,
-.auth-secondary {
-  min-height: 2.75rem;
+.auth-submit {
+  background: var(--gold);
 }
 .auth-secondary {
   background: white;
-  color: #163f32;
-  border: 1px solid #b6c8bc;
+  color: var(--gold);
+  border-color: var(--border) !important;
 }
 .auth-link {
   background: transparent;
-  color: #305f49;
+  color: var(--gold);
   text-decoration: underline;
 }
-.auth-card [role="status"]:empty,
-.app-shell [role="status"]:empty {
-  display: none;
-}
-button {
-  cursor: pointer;
-}
-button:disabled {
-  cursor: wait;
-  opacity: 0.65;
-}
-input:focus-visible,
-select:focus-visible {
-  outline: 2px solid #477d66;
-  outline-offset: 2px;
-}
-.app-shell .shell-body {
-  min-width: 0;
-}
-.app-shell .shell-header {
-  background: var(--surface);
-  border-bottom: 1px solid var(--line);
-  padding: 1rem clamp(1rem, 3vw, 3rem);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  flex-wrap: wrap;
-}
-.shell-header img {
-  width: 2.5rem;
-  height: 2.5rem;
-  object-fit: contain;
-}
-.account {
-  flex-wrap: wrap;
-  font-size: 0.85rem;
-}
-.app-shell main {
-  max-width: 84rem;
-  margin: auto;
-  padding: clamp(1rem, 3vw, 3rem);
-}
-.app-shell main h1 {
-  font-size: clamp(1.8rem, 3.4vw, 2.8rem);
-  letter-spacing: -0.045em;
-}
-.app-shell .shell-brand {
-  font-size: 1.1rem;
-  margin-bottom: 1rem;
-}
-.app-shell nav a {
-  font-size: 0.94rem;
-  text-decoration: none;
-}
-.app-shell section,
-.app-shell details,
-.app-shell main > form {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  padding: clamp(0.85rem, 2vw, 1.5rem);
-  max-width: 100%;
-  margin: 0.8rem 0;
-  overflow-x: auto;
-}
-.app-shell h3 {
-  font-weight: 700;
-  margin: 1.2rem 0 0.5rem;
-}
-.app-shell form > fieldset,
-.app-shell form {
-  gap: 0.85rem;
-}
-.app-shell table {
-  width: 100%;
-  text-align: left;
-}
-.app-shell td,
-.app-shell th {
-  padding: 0.6rem;
-  border-bottom: 1px solid var(--line);
-}
-.app-shell .dash-metrics {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
-  gap: 0.85rem;
-}
-.dash-metrics a {
-  display: grid;
-  gap: 0.6rem;
-  background: var(--surface);
-  color: var(--ink);
-  padding: 1.2rem;
-  border-radius: 0.85rem;
-  border: 1px solid var(--line);
-  text-decoration: none;
-}
-.dash-metrics strong {
-  font-size: 1.6rem;
-}
-.app-shell [role="status"] {
-  font-size: 0.88rem;
-}
-.app-shell main > button {
-  margin: 0.5rem 0.4rem 0.5rem 0;
-}
 @media (min-width: 768px) {
+  .app-shell {
+    grid-template-columns: 14.5rem minmax(0, 1fr);
+  }
   .app-shell.collapsed {
-    grid-template-columns: 9rem minmax(0, 1fr);
+    grid-template-columns: 4.65rem minmax(0, 1fr);
   }
-  .app-shell.collapsed aside {
-    padding: 1rem 0.6rem;
-  }
-  .app-shell aside {
+  .app-shell .desktop-nav {
     position: sticky;
     top: 0;
     height: 100dvh;
+    overflow: auto;
   }
-  .app-shell aside nav {
-    gap: 0.3rem;
+  .app-shell.collapsed .desktop-nav {
+    padding: 0.85rem;
+  }
+  .collapsed
+    .desktop-nav
+    :is(.nav-group p, a span, .shell-brand strong, .nav-toggle span) {
+    display: none;
+  }
+  .collapsed .nav-toggle {
+    padding: 0.55rem;
+  }
+  .collapsed .shell-brand {
+    justify-content: center;
   }
 }
 @media (max-width: 767px) {
-  .app-shell aside {
-    padding: 0.8rem 1rem;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
+  .workspace.app-shell .desktop-nav {
+    display: none;
   }
-  .app-shell .shell-brand {
+  .app-shell main {
+    padding-bottom: calc(5.5rem + env(safe-area-inset-bottom));
+  }
+  .app-shell .mobile-nav {
     margin: 0;
-  }
-  .app-shell nav:not([hidden]) {
-    width: 100%;
+    position: fixed;
+    inset: auto 0 0;
     display: grid;
-    grid-template-columns: 1fr 1fr;
-    margin: 0.5rem 0;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 0;
+    z-index: 5;
+    background: var(--surface);
+    border-top: 1px solid var(--line);
+    padding: 0.25rem max(0.2rem, env(safe-area-inset-right))
+      calc(0.3rem + env(safe-area-inset-bottom))
+      max(0.2rem, env(safe-area-inset-left));
   }
-  .app-shell .shell-header {
-    padding: 0.7rem 1rem;
+  .app-shell .mobile-nav :is(a, button) {
+    color: var(--ink);
+    background: transparent;
+    display: flex;
+    flex-direction: column;
+    gap: 0.18rem;
+    align-items: center;
+    justify-content: center;
+    min-height: 50px;
+    padding: 0.2rem;
+    font-size: 0.66rem;
   }
-  .app-shell .account {
-    gap: 0.4rem;
+  .app-shell .mobile-nav a.active {
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+  .sheet {
+    margin: auto 0 0;
+    width: 100%;
+    max-width: none;
+    border-radius: 18px 18px 0 0;
+    padding-bottom: calc(1rem + env(safe-area-inset-bottom));
+  }
+  .auth-page {
+    display: grid;
+    grid-template-columns: minmax(0, 28rem);
+    align-content: center;
+    gap: 1rem;
+  }
+  .auth-intro {
+    display: none;
+  }
+  .app-shell .header-actions {
+    gap: 0.3rem;
+  }
+  .app-shell .account-button span {
+    display: none;
   }
   .app-shell input,
-  .app-shell select {
-    min-width: 0;
+  .app-shell select,
+  .auth-card input {
+    font-size: 16px;
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .app-shell a,
   .app-shell button,
+  .app-shell a,
   .auth-card button {
     transition:
-      background-color 0.15s ease,
-      box-shadow 0.15s ease;
+      background-color var(--ease),
+      transform var(--ease);
+  }
+  .app-shell button:active,
+  .auth-card button:active {
+    transform: translateY(1px);
+  }
+  .sheet[open] {
+    animation: sheet-in var(--ease);
+  }
+  @keyframes sheet-in {
+    from {
+      opacity: 0;
+      transform: translateY(0.5rem);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
   }
 }
+.segmented {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.2rem;
+  padding: 0.2rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--background);
+  margin-block: 0.5rem;
+}
+.app-shell .segmented button {
+  border-color: transparent;
+}
+.app-shell .segmented button[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.app-shell .calendar-cell {
+  background: var(--surface);
+  border-radius: 7px;
+}
+.app-shell .calendar .is-today {
+  background: var(--accent-soft);
+}
+.app-shell .calendar-event {
+  width: 100%;
+  text-align: left;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+@media (min-width: 1024px) {
+  .dash-metrics {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.app-shell .dashboard-toolbar details {
+  padding: 0.35rem 0.8rem;
+  margin: 0;
+}
+.app-shell .dashboard-toolbar summary {
+  padding: 0.5rem 0;
+}
+@media(max-width:767px){.dash-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:.55rem}.dash-metrics>a{padding:.7rem;gap:.5rem}.metric-label .brand-mark{width:27px;height:27px}.metric-label{gap:.35rem;line-height:1.2}}

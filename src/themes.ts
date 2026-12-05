@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 import presets from "./theme-presets.json";
-type Business={primary:string;secondary:string;theme_id:string}
+type Business = { primary: string; secondary: string; theme_id: string };
 export const themes = presets;
 export const themeStyles = [
   "Todos",
@@ -76,4 +76,22 @@ export function themeStyle(
   return Object.fromEntries(
     Object.entries(t).map(([name, value]) => ["--theme-" + name, value]),
   ) as CSSProperties;
+}
+export function identityTheme(
+  identity?: { palette?: string; theme?: string; accent?: string } | null,
+) {
+  const preset = themes.find((t) => t.id === identity?.palette) ?? themes[0];
+  const base =
+    identity?.theme === "dark" && preset.id !== "midnight-gold"
+      ? themes.find((t) => t.id === "midnight-gold")!
+      : preset;
+  return themeStyle({
+    theme_id: base.id,
+    primary:
+      identity?.accent ??
+      (identity?.theme === "dark" && preset.id === "golden-white"
+        ? base.primary
+        : preset.primary),
+    secondary: preset.secondary,
+  });
 }

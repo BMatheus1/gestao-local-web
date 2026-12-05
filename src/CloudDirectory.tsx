@@ -1,10 +1,12 @@
+import PremiumDashboard from "./PremiumDashboard";
+import { serviceSuggestions } from "./suggestions";
 import Shell from "./Shell";
-import { useLocation, NavLink } from "react-router-dom";
-import { money } from "./domain";
+import { useLocation } from "react-router-dom";
+
 import type { ReactNode } from "react";
 import CloudRegister from "./CloudRegister";
 import CloudIdentity from "./CloudIdentity";
-import { themeStyle, themes } from "./themes";
+import { identityTheme } from "./themes";
 import CloudFinance from "./CloudFinance";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { liveQuery } from "dexie";
@@ -37,6 +39,7 @@ export default function CloudDirectory({
   const page = useLocation().pathname.replace(/\/$/, "") || "/";
   const directory = page === "/clientes" || page === "/servicos",
     kind = page === "/servicos" ? "service" : "client";
+  const [query, setQuery] = useState("");
   const db = useMemo(
     () => new CloudCache(url, user, workspace),
     [url, user, workspace],
@@ -146,21 +149,27 @@ export default function CloudDirectory({
     }
   }
   const identity = records.find((r) => r.collection === "identity");
-  const preset = themes.find((t) => t.id === identity?.body?.palette);
+
   return (
     <Shell
       name={identity?.body?.name ?? name}
       logo={identity?.body?.logo}
       profile={profile}
-      colors={themeStyle({
-        theme_id:
-          preset?.id ??
-          (identity?.body?.theme === "dark"
-            ? "elegant-black"
-            : "white-graphite"),
-        primary: identity?.body?.accent ?? preset?.primary ?? "#173c36",
-        secondary: preset?.secondary ?? "#475467",
-      })}
+      sync={
+        <span className="sync-pill" role="status">
+          {pending.length
+            ? pending.length + " pendente(s)"
+            : status.startsWith("Sincronizado")
+              ? "Tudo atualizado"
+              : status.startsWith("Offline")
+                ? "Sem conexão"
+                : status
+                  ? "Sincronização pendente"
+                  : "Sincronizando…"}
+        </span>
+      }
+      scope={user + ":" + workspace}
+      colors={identityTheme(identity?.body)}
       theme={identity?.body?.theme}
     >
       <h1>
@@ -176,67 +185,19 @@ export default function CloudDirectory({
         }[page] ?? "Página não encontrada"}
       </h1>
       {page === "/" && (
-        <div className="dash-metrics">
-          {[
-            [
-              "A receber",
-              "/financeiro",
-              money(
-                records
-                  .filter(
-                    (r) =>
-                      ["sales", "bookings"].includes(r.collection) &&
-                      r.body &&
-                      ![
-                        "Cancelado",
-                        "Arquivado",
-                        "Não compareceu",
-                        "Agendado",
-                      ].includes(r.body.status ?? ""),
-                  )
-                  .reduce(
-                    (n, r) =>
-                      n +
-                      Math.max(0, (r.body!.amount ?? 0) - (r.body!.paid ?? 0)),
-                    0,
-                  ),
-              ),
-            ],
-            [
-              "A pagar",
-              "/financeiro",
-              money(
-                records
-                  .filter((r) => r.collection === "bills" && r.body)
-                  .reduce(
-                    (n, r) =>
-                      n +
-                      Math.max(0, (r.body!.amount ?? 0) - (r.body!.paid ?? 0)),
-                    0,
-                  ),
-              ),
-            ],
-            [
-              "Clientes",
-              "/clientes",
-              String(
-                records.filter(
-                  (r) => r.collection === "names" && r.body?.kind === "client",
-                ).length,
-              ),
-            ],
-          ].map(([label, to, value]) => (
-            <NavLink key={label} to={to}>
-              <span>{label}</span>
-              <strong>{value}</strong>
-            </NavLink>
-          ))}
-        </div>
+        <PremiumDashboard
+          records={records}
+          editable={editable}
+          scope={user + ":" + workspace}
+        />
       )}
-      {page === "/configuracoes" && settings}
-      <p role="status">
-        {status} · Fila: {pending.length}
-      </p>
+      {page === "/configuracoes" && (
+        <details>
+          <summary>Conta, segurança e backup</summary>
+          {settings}
+        </details>
+      )}
+
       {editable && page === "/configuracoes" && (
         <CloudIdentity
           key={identity?.revision ?? 0}
@@ -254,14 +215,33 @@ export default function CloudDirectory({
               Nome
               <input
                 name="name"
+                list={kind === "service" ? "suggested-services" : undefined}
                 required
                 maxLength={100}
                 defaultValue={edit?.body?.kind === kind ? edit.body.name : ""}
               />
             </label>
+            {kind === "service" && (
+              <datalist id="suggested-services">
+                {serviceSuggestions(identity?.body?.segment).map((s) => (
+                  <option key={s} value={s} />
+                ))}
+              </datalist>
+            )}
             <button>Salvar cadastro</button>
           </fieldset>
         </form>
+      )}
+      {directory && (
+        <label className="directory-search">
+          Buscar {kind === "client" ? "clientes" : "serviços"}
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Pesquisar por nome"
+          />
+        </label>
       )}
       {directory &&
         !records.some(
@@ -269,15 +249,32 @@ export default function CloudDirectory({
         ) && <p>Nenhum cadastro nesta lista.</p>}
       {directory &&
         records
-          .filter((r) => r.body?.kind === kind && r.collection === "names")
+          .filter(
+            (r) =>
+              r.body?.kind === kind &&
+              r.collection === "names" &&
+              (r.body.name ?? "")
+                .toLocaleLowerCase("pt-BR")
+                .includes(query.trim().toLocaleLowerCase("pt-BR")),
+          )
           .map((r) => (
-            <article key={r.collection + r.id}>
+            <article className="directory-row" key={r.collection + r.id}>
+              <span className="avatar" aria-hidden="true">
+                {r
+                  .body!.name?.trim()
+                  .split(/\s+/)
+                  .slice(0, 2)
+                  .map((s) => s[0])
+                  .join("")
+                  .toUpperCase()}
+              </span>
               <strong>{r.body!.name}</strong>{" "}
               {editable && (
                 <>
                   <button onClick={() => setEdit(r)}>Editar</button>
                   {r.collection === "names" && (
                     <button
+                      className="danger"
                       onClick={async () => {
                         if (!confirm("Arquivar este cadastro?")) return;
                         try {
@@ -342,7 +339,17 @@ export default function CloudDirectory({
           changed={() => refresh((t) => t + 1)}
         />
       )}
-      <button onClick={() => refresh((t) => t + 1)}>Sincronizar agora</button>
+      {page === "/configuracoes" && (
+        <details>
+          <summary>Dados e sincronização</summary>
+          <p role="status">
+            {status || "Sincronizando…"} · {pending.length} pendente(s)
+          </p>
+          <button className="secondary" onClick={() => refresh((t) => t + 1)}>
+            Sincronizar agora
+          </button>
+        </details>
+      )}
     </Shell>
   );
 }

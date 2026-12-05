@@ -1,7 +1,8 @@
+import { segments } from "./suggestions";
 import { useState, type FormEvent } from "react";
 import { type CloudCache, type Entity } from "./cloud-sync";
 import { identitySchema } from "./identity";
-import { themes } from "./themes";
+import { identityTheme, themes } from "./themes";
 export default function CloudIdentity({
   entity,
   workspace,
@@ -14,6 +15,12 @@ export default function CloudIdentity({
   changed: () => void;
 }) {
   const current = entity?.body;
+  const [draft, setDraft] = useState({
+    name: current?.name ?? "",
+    palette: current?.palette ?? "",
+    theme: current?.theme ?? "light",
+    accent: current?.accent ?? "",
+  });
   const [logo, setLogo] = useState(current?.logo ?? null),
     [message, notify] = useState("");
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -21,6 +28,7 @@ export default function CloudIdentity({
     const fields = Object.fromEntries(new FormData(event.currentTarget));
     const parsed = identitySchema.safeParse({
       ...fields,
+      accent: draft.accent || undefined,
       logo: logo ?? undefined,
     });
     if (!parsed.success) {
@@ -32,7 +40,14 @@ export default function CloudIdentity({
         collection: "identity",
         id: workspace,
         revision: entity?.revision ?? 0,
-        body: { ...parsed.data, logo },
+        body: {
+          ...parsed.data,
+          logo,
+          accent:
+            parsed.data.accent ??
+            themes.find((t) => t.id === draft.palette)?.primary ??
+            themes[draft.theme === "dark" ? 1 : 0].primary,
+        },
       });
       changed();
       notify("Identidade na fila de sincronização.");
@@ -43,7 +58,25 @@ export default function CloudIdentity({
   return (
     <details>
       <summary>Identidade visual</summary>
-      <form onSubmit={save}>
+      <div className="identity-preview" style={identityTheme(draft)}>
+        {logo && <img alt="Prévia do logo" src={logo} />}
+        <div>
+          <small>Prévia da identidade</small>
+          <strong>{draft.name || "Gestão Local"}</strong>
+        </div>
+      </div>
+      <form
+        onSubmit={save}
+        onChange={(event) => {
+          const fields = new FormData(event.currentTarget);
+          setDraft({
+            name: String(fields.get("name") ?? ""),
+            palette: String(fields.get("palette") ?? ""),
+            theme: fields.get("theme") === "dark" ? "dark" : "light",
+            accent: String(fields.get("accent") ?? ""),
+          });
+        }}
+      >
         {(
           [
             ["name", "Nome"],
@@ -56,22 +89,45 @@ export default function CloudIdentity({
             {label}
             <input
               name={k}
+              list={k === "segment" ? "business-segments" : undefined}
               required={k === "name"}
               defaultValue={current?.[k]}
               maxLength={k === "contact" ? 160 : 100}
             />
           </label>
         ))}
+        <datalist id="business-segments">
+          {segments.map((segment) => (
+            <option key={segment} value={segment} />
+          ))}
+        </datalist>
         <label>
           Tema
-          <select name="theme" defaultValue={current?.theme}>
+          <select
+            name="theme"
+            value={draft.theme}
+            onChange={(event) => {
+              event.stopPropagation();
+              setDraft({
+                ...draft,
+                theme: event.target.value === "dark" ? "dark" : "light",
+              });
+            }}
+          >
             <option value="light">Claro</option>
             <option value="dark">Escuro</option>
           </select>
         </label>
         <label>
           Paleta
-          <select name="palette" defaultValue={current?.palette}>
+          <select
+            name="palette"
+            value={draft.palette}
+            onChange={(event) => {
+              event.stopPropagation();
+              setDraft({ ...draft, palette: event.target.value, accent: "" });
+            }}
+          >
             <option value="">Padrão</option>
             {themes.map((t) => (
               <option key={t.id} value={t.id}>
@@ -84,8 +140,28 @@ export default function CloudIdentity({
           Destaque
           <input
             name="accent"
+            value={draft.accent}
+            placeholder="Cor da paleta"
+            maxLength={7}
+            pattern="#[0-9a-fA-F]{6}"
+            onChange={(e) => setDraft({ ...draft, accent: e.target.value })}
+          />
+        </label>
+        <label>
+          Seletor visual
+          <input
+            aria-label="Seletor de cor de destaque"
             type="color"
-            defaultValue={current?.accent ?? "#173c36"}
+            value={
+              /^#[0-9a-f]{6}$/i.test(draft.accent)
+                ? draft.accent
+                : (themes.find((t) => t.id === draft.palette)?.primary ??
+                  "#79591F")
+            }
+            onChange={(e) => {
+              e.stopPropagation();
+              setDraft({ ...draft, accent: e.target.value });
+            }}
           />
         </label>
         <label>
@@ -115,7 +191,18 @@ export default function CloudIdentity({
             Remover logo
           </button>
         )}
-        <button>Salvar identidade</button>
+        <div className="quick-links">
+          <button
+            type="button"
+            className="secondary"
+            onClick={() =>
+              setDraft({ ...draft, palette: "", theme: "light", accent: "" })
+            }
+          >
+            Restaurar tema padrão
+          </button>
+          <button>Salvar identidade</button>
+        </div>
       </form>
       <p role="status">{message}</p>
     </details>

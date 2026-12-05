@@ -57,14 +57,29 @@ export default function CloudCalendar({
           document.getElementById("bookings" + bookings[a.id].id)?.focus()
         }
         dayActions={
-          <label>
-            Visualização
-            <select value={view} onChange={(e) => setView(e.target.value)}>
-              <option value="day">Diária</option>
-              <option value="week">Semanal</option>
-              <option value="month">Mensal</option>
-            </select>
-          </label>
+          <div
+            className="segmented"
+            role="group"
+            aria-label="Visualização da agenda"
+          >
+            {(
+              [
+                ["day", "Diária"],
+                ["week", "Semanal"],
+                ["month", "Mensal"],
+              ] as const
+            ).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                className="secondary"
+                aria-pressed={view === value}
+                onClick={() => setView(value)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         }
       />
     </details>

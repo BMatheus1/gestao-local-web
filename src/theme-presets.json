@@ -1,5 +1,95 @@
 [
   {
+    "id": "golden-white",
+    "name": "Golden White",
+    "style": "Elegantes",
+    "primary": "#79591F",
+    "secondary": "#967641",
+    "background": "#F8F7F4",
+    "surface": "#FFFFFF",
+    "text": "#232323"
+  },
+  {
+    "id": "midnight-gold",
+    "name": "Midnight Gold",
+    "style": "Elegantes",
+    "primary": "#E6C987",
+    "secondary": "#D6BB85",
+    "background": "#171714",
+    "surface": "#22211D",
+    "text": "#F8F3E8"
+  },
+  {
+    "id": "rose-elegance",
+    "name": "Rose Elegance",
+    "style": "Elegantes",
+    "primary": "#935568",
+    "secondary": "#86625A",
+    "background": "#F8F0EF",
+    "surface": "#FFFFFF",
+    "text": "#35262A"
+  },
+  {
+    "id": "soft-nude",
+    "name": "Soft Nude",
+    "style": "Elegantes",
+    "primary": "#835D4D",
+    "secondary": "#755E54",
+    "background": "#FAF3EE",
+    "surface": "#FFFFFF",
+    "text": "#332925"
+  },
+  {
+    "id": "emerald",
+    "name": "Emerald",
+    "style": "Elegantes",
+    "primary": "#146249",
+    "secondary": "#326659",
+    "background": "#ECF6F1",
+    "surface": "#FFFFFF",
+    "text": "#18352C"
+  },
+  {
+    "id": "ocean",
+    "name": "Ocean",
+    "style": "Elegantes",
+    "primary": "#275C87",
+    "secondary": "#376388",
+    "background": "#EDF4FB",
+    "surface": "#FFFFFF",
+    "text": "#1E3245"
+  },
+  {
+    "id": "lavender",
+    "name": "Lavender",
+    "style": "Elegantes",
+    "primary": "#634E8D",
+    "secondary": "#755889",
+    "background": "#F4F0FA",
+    "surface": "#FFFFFF",
+    "text": "#332843"
+  },
+  {
+    "id": "terracotta",
+    "name": "Terracotta",
+    "style": "Elegantes",
+    "primary": "#974B32",
+    "secondary": "#8D5C49",
+    "background": "#F8F0EA",
+    "surface": "#FFFFFF",
+    "text": "#3F2720"
+  },
+  {
+    "id": "minimal",
+    "name": "Minimal",
+    "style": "Elegantes",
+    "primary": "#414141",
+    "secondary": "#535353",
+    "background": "#F6F6F6",
+    "surface": "#FFFFFF",
+    "text": "#212121"
+  },
+  {
     "id": "white-graphite",
     "name": "Branco e grafite",
     "style": "Neutros",
@@ -100,16 +190,6 @@
     "text": "#452C39"
   },
   {
-    "id": "lavender",
-    "name": "Lavanda",
-    "style": "Suaves",
-    "primary": "#7950A4",
-    "secondary": "#66577C",
-    "background": "#F7F4FC",
-    "surface": "#FFFFFF",
-    "text": "#352B47"
-  },
-  {
     "id": "sage",
     "name": "Verde sálvia",
     "style": "Suaves",
@@ -150,16 +230,6 @@
     "text": "#163840"
   },
   {
-    "id": "emerald",
-    "name": "Verde esmeralda",
-    "style": "Modernos",
-    "primary": "#067647",
-    "secondary": "#14543B",
-    "background": "#F0F8F4",
-    "surface": "#FFFFFF",
-    "text": "#163C2C"
-  },
-  {
     "id": "deep-purple",
     "name": "Roxo profundo",
     "style": "Modernos",
@@ -180,16 +250,6 @@
     "text": "#1C3A3C"
   },
   {
-    "id": "terracotta",
-    "name": "Terracota",
-    "style": "Modernos",
-    "primary": "#AD4B2D",
-    "secondary": "#76503F",
-    "background": "#FCF4EF",
-    "surface": "#FFFFFF",
-    "text": "#482F24"
-  },
-  {
     "id": "coral",
     "name": "Coral",
     "style": "Modernos",
@@ -198,16 +258,6 @@
     "background": "#FFF4F3",
     "surface": "#FFFFFF",
     "text": "#4B2C2C"
-  },
-  {
-    "id": "ocean",
-    "name": "Oceano",
-    "style": "Modernos",
-    "primary": "#175CD3",
-    "secondary": "#344054",
-    "background": "#F4F7FD",
-    "surface": "#FFFFFF",
-    "text": "#1D2939"
   },
   {
     "id": "forest",

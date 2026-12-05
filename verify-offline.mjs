@@ -15,7 +15,7 @@ try{
  for(const width of [360,390,768,1024,1366,1920]){
   await page.setViewportSize({width,height:850})
   for(const name of ['Estoque','Vendas','Financeiro','Agenda']){
-   await page.getByRole('link',{name,exact:true}).click()
+   const link=page.getByRole('link',{name,exact:true}); if(!await link.count())await page.getByRole('button',{name:'Mais',exact:true}).click(); await link.click()
    await expect(page.getByRole('heading',{name,exact:true,level:1})).toBeVisible()
    if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1))throw Error('Largura excedida em '+name+' @ '+width)
   }

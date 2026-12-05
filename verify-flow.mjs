@@ -8,7 +8,7 @@ try {
  await page.getByLabel('Nome do estabelecimento').fill('Validação local')
  await page.getByRole('button',{name:'Salvar identidade'}).click()
  await expect(page.getByText('Identidade salva neste dispositivo.')).toBeVisible()
- const visit=async name=>{await page.getByRole('link',{name,exact:true}).click();await expect(page.getByRole('heading',{name,exact:true,level:1})).toBeVisible()}
+ const visit=async name=>{const link=page.getByRole('link',{name,exact:true}); if(!await link.count())await page.getByRole('button',{name:'Mais',exact:true}).click(); await link.click();await expect(page.getByRole('heading',{name,exact:true,level:1})).toBeVisible()}
  await visit('Clientes')
  await page.getByLabel('Nome',{exact:true}).fill('Ana')
  await page.getByRole('button',{name:'Salvar',exact:true}).click()

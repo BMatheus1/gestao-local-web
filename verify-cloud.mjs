@@ -1,3 +1,4 @@
+import { mkdir } from "node:fs/promises";
 import { chromium, expect } from "@playwright/test";
 import { spawn, execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
@@ -144,9 +145,17 @@ try {
       json: { error: "endpoint inesperado" },
     });
   });
+  const shots = process.env.GL_SCREENSHOTS;
+  if (shots) await mkdir(shots, { recursive: true });
+  await page.setViewportSize({ width: 1280, height: 844 });
   await page.goto(base + "/financeiro");
   await expect(page.getByRole("heading", { name: "Entrar" })).toBeVisible();
   await expect(page.getByRole("navigation")).toHaveCount(0);
+  if (shots)
+    await page.screenshot({
+      path: join(shots, "login-desktop.png"),
+      fullPage: true, animations: "disabled",
+    });
   await page.getByRole("button", { name: "Entrar com senha" }).click();
   await expect(page.getByText("Informe um e-mail válido.")).toBeVisible();
   await page.getByLabel("E-mail").fill("a@example.test");
@@ -183,7 +192,55 @@ try {
         page.getByText("Cliente de teste", { exact: true }),
       ).toBeVisible();
     }
-    await page.getByRole("link", { name: "Visão geral" }).click();
+    await page.getByRole("link", { name: "Visão geral", exact: true }).click();
+    for (const width of [320, 360, 390, 430, 768, 1024, 1366, 1920]) {
+      await page.setViewportSize({ width, height: 844 });
+      await expect(
+        page.getByRole("heading", { name: "Loja " + i }),
+      ).toBeVisible();
+      if (
+        await page.evaluate(
+          () => document.documentElement.scrollWidth > innerWidth + 1,
+        )
+      )
+        throw Error("Rolagem horizontal a " + width + "px");
+    }
+    await page.setViewportSize({ width: i ? 390 : 1366, height: 844 });
+    if (shots)
+      await page.screenshot({
+        path: join(shots, i ? "painel-mobile.png" : "painel-desktop.png"),
+        fullPage: true, animations: "disabled",
+      });
+    if (i) {
+      await page.getByText("Personalizar painel").click();
+      await page.getByRole("checkbox", { name: "Caixa disponível" }).uncheck();
+      await expect(
+        page.getByRole("link", { name: /Caixa disponível/ }),
+      ).toHaveCount(0);
+      await page.reload();
+      await expect(
+        page.getByRole("link", { name: /Caixa disponível/ }),
+      ).toHaveCount(0);
+      await page.getByRole("button", { name: "Mais", exact: true }).click();
+      if (shots)
+        await page.screenshot({
+          path: join(shots, "menu-mobile.png"),
+          fullPage: true, animations: "disabled",
+        });
+      await page.getByRole("link", { name: "Estoque", exact: true }).click();
+      await expect(
+        page.getByRole("heading", { name: "Estoque", exact: true }),
+      ).toBeVisible();
+      await page
+        .getByRole("link", { name: "Visão geral", exact: true })
+        .click();
+    } else {
+      await page.getByRole("button", { name: "Recolher menu" }).click();
+      await page.reload();
+      await expect(
+        page.getByRole("button", { name: "Abrir menu", exact: true }),
+      ).toBeVisible();
+    }
     await page.evaluate(async () => {
       await navigator.serviceWorker.ready;
     });
@@ -200,6 +257,7 @@ try {
     await expect(
       page.getByRole("heading", { name: "Loja " + i }),
     ).toBeVisible();
+    await page.getByRole("button", { name: "Abrir menu da conta" }).click();
     await page.getByText("Sair ou trocar de conta").click();
     await expect(page.getByRole("heading", { name: "Entrar" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Loja " + i })).toHaveCount(

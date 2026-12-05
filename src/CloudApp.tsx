@@ -305,6 +305,13 @@ export default function CloudApp() {
     );
   return (
     <main className="auth-page">
+      <div className="auth-intro">
+        <div className="auth-brand">
+          <Layers3 /> Gestão Local
+        </div>
+        <p>Agenda, caixa e estoque em um só lugar.</p>
+        <div className="auth-rule" />
+      </div>
       <section className="auth-card">
         <div className="auth-brand">
           <Layers3 /> Gestão Local

@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import {
   LayoutDashboard,
@@ -11,17 +11,31 @@ import {
   Settings,
   PanelLeft,
   Layers3,
+  Ellipsis,
+  X,
+  UserRound,
 } from "lucide-react";
-const pages = [
-  ["/", "Visão geral", LayoutDashboard],
-  ["/agenda", "Agenda", CalendarDays],
-  ["/clientes", "Clientes", Users],
-  ["/servicos", "Serviços", BriefcaseBusiness],
-  ["/financeiro", "Financeiro", Wallet],
-  ["/estoque", "Estoque", Boxes],
-  ["/vendas", "Vendas", ShoppingBag],
-  ["/configuracoes", "Configurações", Settings],
+export const pages = [
+  ["/", "Visão geral", LayoutDashboard, ""],
+  ["/agenda", "Agenda", CalendarDays, "Atendimento"],
+  ["/clientes", "Clientes", Users, "Atendimento"],
+  ["/servicos", "Serviços", BriefcaseBusiness, "Atendimento"],
+  ["/financeiro", "Financeiro", Wallet, "Operações"],
+  ["/estoque", "Estoque", Boxes, "Operações"],
+  ["/vendas", "Vendas", ShoppingBag, "Operações"],
+  ["/configuracoes", "Configurações", Settings, "Administração"],
 ] as const;
+const primary = [pages[0], pages[1], pages[2], pages[4]];
+type Props = {
+  name: string;
+  logo?: string | null;
+  colors: CSSProperties;
+  theme?: string;
+  profile?: ReactNode;
+  children: ReactNode;
+  scope?: string;
+  sync?: ReactNode;
+};
 export default function Shell({
   name,
   logo,
@@ -29,15 +43,15 @@ export default function Shell({
   theme,
   profile,
   children,
-}: {
-  name: string;
-  logo?: string | null;
-  colors: CSSProperties;
-  theme?: string;
-  profile?: ReactNode;
-  children: ReactNode;
-}) {
-  const [open, toggle] = useState(true);
+  scope = "demo",
+  sync,
+}: Props) {
+  const key = "gestao-local:menu:" + scope;
+  const [open, setOpen] = useState(
+    () => localStorage.getItem(key) !== "compact",
+  );
+  const menu = useRef<HTMLDialogElement>(null);
+  const account = useRef<HTMLDialogElement>(null);
   const { pathname } = useLocation();
   return (
     <div
@@ -45,42 +59,80 @@ export default function Shell({
       style={colors}
       data-theme={theme ?? "light"}
     >
-      <aside>
+      <a className="skip" href="#workspace-main">
+        Pular para o conteúdo
+      </a>
+      <aside className="desktop-nav">
         <div className="shell-brand">
-          <Layers3 size={23} />
+          <Layers3 size={22} />
           <strong>Gestão Local</strong>
         </div>
-        <button
-          className="nav-toggle"
-          aria-controls="menu-principal"
-          aria-expanded={open}
-          onClick={() => toggle(!open)}
-        >
-          <PanelLeft size={18} />
-          {open ? "Recolher menu" : "Abrir menu"}
-        </button>
-        <nav
-          id="menu-principal"
-          aria-label="Navegação principal"
-          hidden={!open}
-        >
-          {pages.map(([path, label, Icon]) => (
-            <NavLink to={path} end key={path}>
-              <Icon size={18} />
-              {label}
-            </NavLink>
+        <nav id="menu-principal" aria-label="Navegação principal">
+          {["", "Atendimento", "Operações", "Administração"].map((group) => (
+            <div className="nav-group" key={group}>
+              {group && <p>{group}</p>}
+              {pages
+                .filter((p) => p[3] === group)
+                .map(([path, label, Icon]) => (
+                  <NavLink
+                    to={path}
+                    end
+                    key={path}
+                    title={label}
+                    aria-label={label}
+                  >
+                    <Icon size={19} />
+                    <span>{label}</span>
+                  </NavLink>
+                ))}
+            </div>
           ))}
         </nav>
+        <button
+          className="nav-toggle secondary"
+          aria-controls="menu-principal"
+          aria-expanded={open}
+          aria-label={open ? "Recolher menu" : "Abrir menu"}
+          title={open ? "Recolher menu" : "Abrir menu"}
+          onClick={() => {
+            setOpen(!open);
+            localStorage.setItem(key, open ? "compact" : "expanded");
+          }}
+        >
+          <PanelLeft size={19} />
+          <span>{open ? "Recolher menu" : "Expandir menu"}</span>
+        </button>
       </aside>
       <div className="shell-body">
         <header className="shell-header">
-          <div>
-            {logo && <img alt="" src={logo} />}
+          <div className="establishment">
+            {logo ? (
+              <img alt="" src={logo} />
+            ) : (
+              <span className="brand-mark">
+                <Layers3 size={20} />
+              </span>
+            )}
             <strong>{name}</strong>
           </div>
-          {profile}
+          <div className="header-actions">
+            {sync}
+            {profile && (
+              <button
+                type="button"
+                className="secondary account-button"
+                aria-label="Abrir menu da conta"
+                onClick={() => account.current?.showModal()}
+              >
+                <UserRound size={19} />
+                <span>Conta</span>
+              </button>
+            )}
+          </div>
         </header>
         <main
+          id="workspace-main"
+          tabIndex={-1}
           aria-label={
             pages.find(([p]) => p === pathname)?.[1] ?? "Gestão Local"
           }
@@ -88,6 +140,77 @@ export default function Shell({
           {children}
         </main>
       </div>
+      <nav className="mobile-nav" aria-label="Navegação móvel">
+        {primary.map(([path, label, Icon]) => (
+          <NavLink to={path} end key={path} aria-label={label}>
+            <Icon size={20} />
+            <span>{path === "/" ? "Início" : label}</span>
+          </NavLink>
+        ))}
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          onClick={() => menu.current?.showModal()}
+        >
+          <Ellipsis size={21} />
+          <span>Mais</span>
+        </button>
+      </nav>
+      <dialog ref={menu} className="sheet" aria-labelledby="more-title">
+        <div className="sheet-title">
+          <h2 id="more-title">Mais opções</h2>
+          <button
+            className="secondary icon-button"
+            aria-label="Fechar menu"
+            onClick={() => menu.current?.close()}
+          >
+            <X size={20} />
+          </button>
+        </div>
+        <nav aria-label="Mais opções">
+          {pages
+            .filter((p) => !primary.some((m) => m[0] === p[0]))
+            .map(([path, label, Icon]) => (
+              <NavLink
+                key={path}
+                to={path}
+                onClick={() => menu.current?.close()}
+              >
+                <Icon size={20} />
+                {label}
+              </NavLink>
+            ))}
+        </nav>
+        {profile && (
+          <button
+            className="secondary"
+            onClick={() => {
+              menu.current?.close();
+              account.current?.showModal();
+            }}
+          >
+            Minha conta
+          </button>
+        )}
+      </dialog>
+      {profile && (
+        <dialog ref={account} className="sheet" aria-labelledby="account-title">
+          <div className="sheet-title">
+            <h2 id="account-title">Minha conta</h2>
+            <button
+              className="secondary icon-button"
+              aria-label="Fechar conta"
+              onClick={() => account.current?.close()}
+            >
+              <X size={20} />
+            </button>
+          </div>
+          {profile}
+          <NavLink to="/configuracoes" onClick={() => account.current?.close()}>
+            Configurações e estabelecimento
+          </NavLink>
+        </dialog>
+      )}
     </div>
   );
 }

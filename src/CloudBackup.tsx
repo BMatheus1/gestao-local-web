@@ -25,6 +25,7 @@ export default function CloudBackup({
 }) {
   const [key, setKey] = useState(""),
     [status, notify] = useState("");
+  const [showKey, setShowKey] = useState(false);
   async function create() {
     const { data, error } = await client.rpc("gl_backup", { w: workspace });
     if (error) throw Error(error.message);
@@ -71,11 +72,31 @@ export default function CloudBackup({
       <label>
         Chave de recuperação
         <input
+          type={showKey ? "text" : "password"}
           value={key}
           autoComplete="off"
           onChange={(e) => setKey(e.target.value)}
         />
       </label>
+      <div className="quick-links">
+        <button className="secondary" onClick={() => setShowKey(!showKey)}>
+          {showKey ? "Ocultar chave" : "Mostrar chave"}
+        </button>
+        <button
+          className="secondary"
+          disabled={!key}
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(key);
+              notify("Chave copiada.");
+            } catch {
+              notify("Não foi possível copiar a chave.");
+            }
+          }}
+        >
+          Copiar chave
+        </button>
+      </div>
       <button
         onClick={() =>
           create()

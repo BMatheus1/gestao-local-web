@@ -1,3 +1,4 @@
+import { units } from "./suggestions";
 import CloudCalendar from "./CloudCalendar";
 import CloudRecipe from "./CloudRecipe";
 import CloudCart from "./CloudCart";
@@ -31,6 +32,11 @@ export default function CloudFinance({
     [message, notify] = useState(""),
     [busy, lock] = useState(false);
   const [newStart, setStart] = useState("");
+  const [filter, setFilter] = useState("");
+  const matches = (name?: string) =>
+    (name ?? "")
+      .toLocaleLowerCase("pt-BR")
+      .includes(filter.trim().toLocaleLowerCase("pt-BR"));
   const items = records.filter((r) => r.collection === "items" && r.body);
   const charges = records.filter(
     (r) => ["bookings", "bills", "sales"].includes(r.collection) && r.body,
@@ -93,6 +99,21 @@ export default function CloudFinance({
   }
   return (
     <section>
+      <datalist id="inventory-units">
+        {units.map((unit) => (
+          <option key={unit} value={unit} />
+        ))}
+      </datalist>
+      {["/estoque", "/vendas", "/financeiro"].includes(page) && (
+        <label>
+          Pesquisar registros
+          <input
+            type="search"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+          />
+        </label>
+      )}
       {page === "/financeiro" && <p>Caixa confirmado · {money(cash)}</p>}
       {page === "/agenda" && (
         <CloudCalendar
@@ -166,6 +187,7 @@ export default function CloudFinance({
                 Unidade
                 <input
                   name="unit"
+                  list="inventory-units"
                   placeholder={
                     action === "item"
                       ? "un, kg, g, l ou ml"
@@ -228,7 +250,7 @@ export default function CloudFinance({
             {action !== "sell" && (
               <label>
                 {action === "item" ? "Preço unitário" : "Valor total"}
-                <input required name="amount" />
+                <input required name="amount" inputMode="decimal" />
               </label>
             )}
             <button>Registrar operação</button>
@@ -249,12 +271,14 @@ export default function CloudFinance({
       )}
       {page === "/estoque" && <h3>Estoque confirmado</h3>}
       {page === "/estoque" &&
-        items.map((r) => (
-          <p key={r.id}>
-            {r.body!.name} · {Number(r.body!.quantity) / 1000}{" "}
-            {r.body!.unit ?? "un"} · {money(Number(r.body!.value))}
-          </p>
-        ))}
+        items
+          .filter((r) => matches(r.body?.name))
+          .map((r) => (
+            <p key={r.id}>
+              {r.body!.name} · {Number(r.body!.quantity) / 1000}{" "}
+              {r.body!.unit ?? "un"} · {money(Number(r.body!.value))}
+            </p>
+          ))}
       {["/financeiro", "/agenda", "/vendas"].includes(page) && (
         <h3>
           {page === "/agenda"
@@ -265,6 +289,7 @@ export default function CloudFinance({
         </h3>
       )}
       {charges
+        .filter((r) => matches(r.body?.name))
         .filter(
           (r) =>
             page === "/financeiro" ||
@@ -322,7 +347,7 @@ export default function CloudFinance({
                 >
                   <label>
                     Valor
-                    <input name="amount" required />
+                    <input name="amount" inputMode="decimal" required />
                   </label>
                   <select name="mode" aria-label="Movimentação">
                     <option>Pagamento</option>

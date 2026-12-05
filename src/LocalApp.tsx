@@ -61,7 +61,7 @@ export default function LocalApp() {
   }
 
   const palette=themes.find(t=>t.id===identity.palette)
-  const colors=themeStyle({theme_id:palette?.id??(identity.theme==='dark'?'elegant-black':'white-graphite'),primary:identity.accent??palette?.primary??'#173c36',secondary:palette?.secondary??'#475467'})
+  const colors=themeStyle({theme_id:palette?.id??(identity.theme==='dark'?'midnight-gold':'golden-white'),primary:identity.accent??palette?.primary??'#79591F',secondary:palette?.secondary??'#475467'})
   return <Shell name={identity.name||'Gestão Local'} logo={identity.logo} colors={colors} theme={identity.theme}>
       {!online && <p role="status">Offline · alterações ficam neste dispositivo.</p>}
       <Suspense fallback={<p role="status">Carregando módulo…</p>}><Routes><Route path="/estoque" element={<Commerce key="stock" selling={false}/>}/><Route path="/vendas" element={<Commerce key="sales" selling/>}/><Route path="/financeiro" element={<Management key="finance" kind="finance" />} /><Route path="/servicos" element={<Management key="service" kind="service" />} /><Route path="/clientes" element={<Management key="client" kind="client" />} /><Route path="/agenda" element={<Agenda />} />
@@ -93,7 +93,7 @@ export default function LocalApp() {
                 }}/></label>
                 {draft.logo && <button type="button" onClick={()=>setDraft({...draft,logo:undefined})}>Remover logo</button>}
                 <label>Paleta<select value={draft.palette??''} onChange={e=>setDraft({...draft,palette:e.target.value,accent:undefined})}><option value="">Padrão do tema</option>{themes.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
-                <label>Cor de destaque<input type="color" value={draft.accent??themes.find(t=>t.id===draft.palette)?.primary??'#173c36'} onChange={e=>setDraft({...draft,accent:e.target.value})}/></label>
+                <label>Cor de destaque<input type="color" value={draft.accent??themes.find(t=>t.id===draft.palette)?.primary??'#79591F'} onChange={e=>setDraft({...draft,accent:e.target.value})}/></label>
                 <label>Tema
                   <select value={draft.theme} onChange={(event) => setDraft({
                     ...draft, palette:undefined, theme: event.target.value === 'dark' ? 'dark' : 'light',
