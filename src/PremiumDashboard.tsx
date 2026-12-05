@@ -1,3 +1,6 @@
+import OverviewCashChart from "./OverviewCashChart";
+import OverviewAgenda from "./OverviewAgenda";
+import { Plus, TriangleAlert, CalendarClock } from "lucide-react";
 import { cloudReport } from "./CloudReport";
 import { TrendingUp, ReceiptText } from "lucide-react";
 import { useState } from "react";
@@ -35,17 +38,19 @@ const shortcuts = [
 ] as const;
 const initial = {
   shortcuts: shortcuts.slice(0, 4).map(([key]) => String(key)),
-  order: indicators.map((_, i) => i),
+  order: [0, 6, 3, 1, 2, 7, 5, 4],
   hidden: [] as number[],
 };
 export default function PremiumDashboard({
   records,
   scope,
   editable,
+  name,
 }: {
   records: Entity[];
   scope: string;
   editable: boolean;
+  name: string;
 }) {
   const key = "gestao-local:dashboard:" + scope;
   const [prefs, setPrefs] = useState(() => {
@@ -96,6 +101,7 @@ export default function PremiumDashboard({
     [order[index], order[target]] = [order[target], order[index]];
     save({ ...prefs, order });
   }
+  const [allMetrics, showMetrics] = useState(false);
   const valid = records.filter((r) => r.body);
   const balance = (r: Entity) =>
     Math.max(0, (r.body?.amount ?? 0) - (r.body?.paid ?? 0));
@@ -173,185 +179,251 @@ export default function PremiumDashboard({
     .filter((r) => r.collection === "sales")
     .sort((a, b) => (b.body?.date ?? "").localeCompare(a.body?.date ?? ""))
     .slice(0, 4);
+  const shown = prefs.order.filter((id) => !prefs.hidden.includes(id));
+  const readableDate = new Date(date + "T12:00:00").toLocaleDateString(
+    "pt-BR",
+    { weekday: "long", day: "numeric", month: "long" },
+  );
   return (
-    <>
-      <div className="dashboard-toolbar">
-        <p>Resumo da operação</p>
-        <details>
-          <summary>
-            <SlidersHorizontal size={17} /> Personalizar painel
-          </summary>
-          {prefs.order.map((id, position) => (
-            <div className="preference-line" key={id}>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={!prefs.hidden.includes(id)}
-                  onChange={(e) =>
-                    save({
-                      ...prefs,
-                      hidden: e.target.checked
-                        ? prefs.hidden.filter((n) => n !== id)
-                        : [...prefs.hidden, id],
-                    })
-                  }
-                />
-                {indicators[id][0]}
-              </label>
+    <div className="overview-page">
+      <div className="overview-intro">
+        <div>
+          <p className="overview-date">
+            <CalendarDays size={15} />
+            {readableDate}
+          </p>
+          <h1>{name}</h1>
+          <p className="overview-description">Visão geral do estabelecimento</p>
+        </div>
+        <div className="overview-actions">
+          {editable && prefs.shortcuts.includes("/agenda") && (
+            <NavLink className="overview-primary" to="/agenda">
+              <Plus size={17} /> Novo agendamento
+            </NavLink>
+          )}
+          <details className="overview-preferences">
+            <summary>
+              <SlidersHorizontal size={17} /> <span>Personalizar painel</span>
+            </summary>
+            <div className="overview-preferences-popover">
+              {prefs.order.map((id, position) => (
+                <div className="preference-line" key={id}>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={!prefs.hidden.includes(id)}
+                      onChange={(e) =>
+                        save({
+                          ...prefs,
+                          hidden: e.target.checked
+                            ? prefs.hidden.filter((n) => n !== id)
+                            : [...prefs.hidden, id],
+                        })
+                      }
+                    />
+                    {indicators[id][0]}
+                  </label>
+                  <button
+                    type="button"
+                    className="secondary icon-button"
+                    aria-label={"Subir " + indicators[id][0]}
+                    disabled={position === 0}
+                    onClick={() => move(position, -1)}
+                  >
+                    <ChevronUp size={16} />
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary icon-button"
+                    aria-label={"Descer " + indicators[id][0]}
+                    disabled={position === prefs.order.length - 1}
+                    onClick={() => move(position, 1)}
+                  >
+                    <ChevronDown size={16} />
+                  </button>
+                </div>
+              ))}
+              {editable && (
+                <fieldset>
+                  <legend>Atalhos no painel</legend>
+                  {shortcuts.map(([key, label]) => (
+                    <label className="switch-line" key={key}>
+                      <input
+                        type="checkbox"
+                        checked={prefs.shortcuts.includes(key)}
+                        onChange={(e) =>
+                          save({
+                            ...prefs,
+                            shortcuts: e.target.checked
+                              ? [...prefs.shortcuts, key]
+                              : prefs.shortcuts.filter((path) => path !== key),
+                          })
+                        }
+                      />
+                      {label}
+                    </label>
+                  ))}
+                </fieldset>
+              )}
               <button
                 type="button"
-                className="secondary icon-button"
-                aria-label={"Subir " + indicators[id][0]}
-                disabled={position === 0}
-                onClick={() => move(position, -1)}
+                className="secondary"
+                onClick={() => save(initial)}
               >
-                <ChevronUp size={16} />
-              </button>
-              <button
-                type="button"
-                className="secondary icon-button"
-                aria-label={"Descer " + indicators[id][0]}
-                disabled={position === prefs.order.length - 1}
-                onClick={() => move(position, 1)}
-              >
-                <ChevronDown size={16} />
+                Restaurar painel padrão
               </button>
             </div>
-          ))}
-          {editable && (
-            <fieldset>
-              <legend>Atalhos no painel</legend>
-              {shortcuts.map(([key, label]) => (
-                <label className="switch-line" key={key}>
-                  <input
-                    type="checkbox"
-                    checked={prefs.shortcuts.includes(key)}
-                    onChange={(e) =>
-                      save({
-                        ...prefs,
-                        shortcuts: e.target.checked
-                          ? [...prefs.shortcuts, key]
-                          : prefs.shortcuts.filter((path) => path !== key),
-                      })
-                    }
-                  />
+          </details>
+        </div>
+      </div>
+      <div className="overview-metrics">
+        {(allMetrics ? shown : shown.slice(0, 4)).map((id) => {
+          const [label, path, Icon] = indicators[id];
+          const hint = [
+            "Movimentações registradas",
+            "Saldo em aberto",
+            "Compromissos em aberto",
+            "Na agenda de hoje",
+            "Custo do estoque atual",
+            "Cadastros ativos",
+            "Desde o início do mês",
+            "Desde o início do mês",
+          ][id];
+          return (
+            <NavLink
+              key={id}
+              to={path}
+              className={
+                "overview-metric" + (id === 0 ? " overview-metric-lead" : "")
+              }
+            >
+              <div>
+                <span>{label}</span>
+                <span className="overview-metric-icon">
+                  <Icon size={18} />
+                </span>
+              </div>
+              <strong>{values[id]}</strong>
+              <small>{hint}</small>
+            </NavLink>
+          );
+        })}
+      </div>
+      {!shown.length && (
+        <p className="empty-state">
+          Use Personalizar painel para exibir indicadores.
+        </p>
+      )}
+      <div className="overview-bridge">
+        <div className="overview-shortcuts">
+          {editable &&
+            shortcuts
+              .filter(
+                ([key]) => key !== "/agenda" && prefs.shortcuts.includes(key),
+              )
+              .map(([key, label]) => (
+                <NavLink key={key} to={key}>
                   {label}
-                </label>
+                  <ArrowUpRight size={14} />
+                </NavLink>
               ))}
-            </fieldset>
-          )}
+        </div>
+        {shown.length > 4 && (
           <button
             type="button"
             className="secondary"
-            onClick={() => save(initial)}
+            aria-expanded={allMetrics}
+            onClick={() => showMetrics(!allMetrics)}
           >
-            Restaurar painel padrão
+            {allMetrics ? "Mostrar menos" : "Mais indicadores"}
+            <ChevronDown size={15} />
           </button>
-        </details>
+        )}
       </div>
-      <div className="dash-metrics">
-        {prefs.order
-          .filter((id) => !prefs.hidden.includes(id))
-          .map((id) => {
-            const [label, path, Icon] = indicators[id];
-            return (
-              <NavLink key={id} to={path}>
-                <div className="metric-label">
-                  <span className="brand-mark">
-                    <Icon size={18} />
-                  </span>
-                  <span>{label}</span>
-                </div>
-                <strong>{values[id]}</strong>
-              </NavLink>
-            );
-          })}
+      <div className="overview-workbench">
+        <OverviewCashChart records={records} />
+        <OverviewAgenda records={records} />
       </div>
-      {editable && (
-        <div className="quick-links dashboard-shortcuts">
-          {shortcuts
-            .filter(([key]) => prefs.shortcuts.includes(key))
-            .map(([key, label]) => (
-              <NavLink key={key} to={key}>
-                {label}
-              </NavLink>
-            ))}
-        </div>
-      )}
-      <div className="dashboard-grid">
-        <section>
-          <div className="card-head">
-            <h2>Agenda de hoje</h2>
-            <NavLink to="/agenda">Ver agenda</NavLink>
-          </div>
-          {agenda.length ? (
-            agenda.slice(0, 5).map((r) => (
-              <div className="record-row" key={r.id}>
-                <strong>{r.body?.name}</strong>
-                <span>
-                  {r.body?.start?.slice(11, 16)} · {r.body?.status}
-                </span>
-              </div>
-            ))
-          ) : (
-            <p className="empty-state">Nenhum agendamento para hoje.</p>
-          )}
-        </section>
-        <section>
-          <div className="card-head">
-            <h2>Próximos atendimentos</h2>
-            <NavLink to="/agenda">Ver agenda</NavLink>
-          </div>
-          {upcoming.length ? (
-            upcoming.slice(0, 4).map((r) => (
-              <div className="record-row" key={r.id}>
-                <strong>{r.body?.name}</strong>
-                <span>{r.body?.start?.replace("T", " ")}</span>
-              </div>
-            ))
-          ) : (
-            <p className="empty-state">Nenhum atendimento futuro confirmado.</p>
-          )}
-        </section>
-        <section>
-          <div className="card-head">
-            <h2>Alertas de estoque</h2>
-            <NavLink to="/estoque">Ver estoque</NavLink>
-          </div>
-          {lowStock.length ? (
-            lowStock.slice(0, 4).map((r) => (
-              <div className="record-row" key={r.id}>
-                <strong>{r.body?.name}</strong>
-                <span>
-                  {(r.body?.quantity ?? 0) === 0
-                    ? "Sem estoque"
-                    : "Abaixo do mínimo"}
-                </span>
-              </div>
-            ))
-          ) : (
-            <p className="empty-state">Nenhum item requer reposição.</p>
-          )}
-        </section>
-        <section>
-          <div className="card-head">
-            <h2>Vendas recentes</h2>
-            <NavLink to="/vendas">Ver vendas</NavLink>
+      <div className="overview-secondary">
+        <section className="overview-card overview-table">
+          <div className="overview-card-head">
+            <div>
+              <h2>Vendas recentes</h2>
+              <p>Últimos registros do estabelecimento</p>
+            </div>
+            <NavLink
+              className="overview-icon-link"
+              to="/vendas"
+              aria-label="Abrir Vendas"
+            >
+              <ArrowUpRight size={17} />
+            </NavLink>
           </div>
           {sales.length ? (
-            sales.map((r) => (
-              <div className="record-row" key={r.id}>
-                <strong>{r.body?.name ?? "Venda"}</strong>
-                <span>{money(r.body?.amount ?? 0)}</span>
-              </div>
-            ))
+            <table>
+              <thead>
+                <tr>
+                  <th>Venda</th>
+                  <th>Data</th>
+                  <th>Total</th>
+                </tr>
+              </thead>
+              <tbody>
+                {sales.map((r) => (
+                  <tr key={r.id}>
+                    <td>{r.body?.name ?? "Venda"}</td>
+                    <td>
+                      {r.body?.date?.split("-").reverse().join("/") ?? "—"}
+                    </td>
+                    <td>{money(r.body?.amount ?? 0)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           ) : (
-            <p className="empty-state">
-              As vendas registradas aparecerão aqui.
-            </p>
+            <p className="empty-state">Nenhuma venda registrada.</p>
           )}
         </section>
+        <section className="overview-card overview-watch">
+          <div className="overview-card-head">
+            <div>
+              <h2>Operação</h2>
+              <p>Próximos horários e reposições</p>
+            </div>
+          </div>
+          <NavLink to="/agenda">
+            <span className="overview-metric-icon">
+              <CalendarClock size={18} />
+            </span>
+            <span>
+              <strong>Próximos atendimentos</strong>
+              <small>
+                {upcoming.length
+                  ? upcoming[0].body?.name
+                  : "Nenhum horário futuro confirmado"}
+              </small>
+            </span>
+            <b>{upcoming.length}</b>
+          </NavLink>
+          <NavLink to="/estoque">
+            <span className="overview-metric-icon">
+              <TriangleAlert size={18} />
+            </span>
+            <span>
+              <strong>Alertas de estoque</strong>
+              <small>
+                {lowStock.length
+                  ? lowStock
+                      .slice(0, 2)
+                      .map((r) => r.body?.name)
+                      .join(" · ")
+                  : "Nenhum item para repor"}
+              </small>
+            </span>
+            <b>{lowStock.length}</b>
+          </NavLink>
+        </section>
       </div>
-    </>
+    </div>
   );
 }

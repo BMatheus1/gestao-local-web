@@ -164,6 +164,7 @@ export default function CloudDirectory({
 
   return (
     <Shell
+      overview={page === "/"}
       name={identity?.body?.name ?? name}
       logo={identity?.body?.logo}
       profile={profile}
@@ -184,18 +185,20 @@ export default function CloudDirectory({
       colors={identityTheme(identity?.body)}
       theme={identity?.body?.theme}
     >
-      <h1>
-        {{
-          "/": identity?.body?.name ?? name,
-          "/clientes": "Clientes",
-          "/servicos": "Serviços",
-          "/agenda": "Agenda",
-          "/estoque": "Estoque",
-          "/financeiro": "Financeiro",
-          "/vendas": "Vendas",
-          "/configuracoes": "Configurações",
-        }[page] ?? "Página não encontrada"}
-      </h1>
+      {page !== "/" && (
+        <h1>
+          {{
+            "/": identity?.body?.name ?? name,
+            "/clientes": "Clientes",
+            "/servicos": "Serviços",
+            "/agenda": "Agenda",
+            "/estoque": "Estoque",
+            "/financeiro": "Financeiro",
+            "/vendas": "Vendas",
+            "/configuracoes": "Configurações",
+          }[page] ?? "Página não encontrada"}
+        </h1>
+      )}
       {page === "/" && editable && !identity && identityChecked && (
         <CloudIdentity
           name={name}
@@ -207,6 +210,7 @@ export default function CloudDirectory({
       )}
       {page === "/" && (
         <PremiumDashboard
+          name={identity?.body?.name ?? name}
           records={records}
           editable={editable}
           scope={user + ":" + workspace}

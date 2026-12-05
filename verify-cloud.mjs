@@ -78,6 +78,100 @@ try {
     ],
     ["entries", { source: "sales", date, amount: 9000 }],
   ];
+  if (process.env.GL_OVERVIEW_FIXTURES) {
+    const addDays = (n) => {
+      const d = new Date(date + "T12:00:00");
+      d.setDate(d.getDate() + n);
+      return d.toLocaleDateString("en-CA");
+    };
+    for (const [day, amount] of [
+      [-28, 185000],
+      [-23, 272000],
+      [-18, 231000],
+      [-13, 345000],
+      [-8, 292000],
+      [-2, 415000],
+    ]) {
+      data.push(
+        ["entries", { source: "sales", date: addDays(day), amount }],
+        [
+          "entries",
+          {
+            source: "bills",
+            date: addDays(day),
+            amount: Math.round(amount * 0.35),
+          },
+        ],
+      );
+    }
+    data.push(
+      [
+        "bookings",
+        {
+          name: "Design de sobrancelhas",
+          start: date + "T09:30",
+          duration: 45,
+          status: "Confirmado",
+          amount: 16000,
+          paid: 0,
+        },
+      ],
+      [
+        "bookings",
+        {
+          name: "Extensão de cílios",
+          start: date + "T11:00",
+          duration: 90,
+          status: "Confirmado",
+          amount: 32000,
+          paid: 12000,
+        },
+      ],
+      [
+        "bookings",
+        {
+          name: "Spa labial",
+          start: date + "T16:30",
+          duration: 30,
+          status: "Confirmado",
+          amount: 18000,
+          paid: 0,
+        },
+      ],
+      [
+        "bookings",
+        {
+          name: "Limpeza de pele",
+          start: addDays(1) + "T10:00",
+          duration: 60,
+          status: "Confirmado",
+          amount: 26000,
+          paid: 0,
+        },
+      ],
+      [
+        "sales",
+        {
+          name: "Kit de cuidados faciais",
+          date,
+          amount: 24800,
+          paid: 24800,
+          cost: 6500,
+        },
+      ],
+      [
+        "sales",
+        {
+          name: "Sérum hidratante",
+          date: addDays(-1),
+          amount: 12800,
+          paid: 12800,
+          cost: 3700,
+        },
+      ],
+      ["items", { name: "Máscara facial", quantity: 0, value: 0 }],
+    );
+  }
   data.forEach(([collection, body], index) =>
     rows[1].push({ collection, body, id: randomUUID(), revision: index + 1 }),
   );
@@ -352,6 +446,41 @@ try {
       await expect(
         page.getByRole("heading", { name: "Estúdio Aurea" }),
       ).toBeVisible();
+      if (shots && process.env.GL_OVERVIEW_FIXTURES) {
+        await page.getByText("Personalizar painel", { exact: true }).click();
+        await page
+          .getByRole("button", { name: "Restaurar painel padrão" })
+          .click();
+        await page.getByText("Personalizar painel", { exact: true }).click();
+        for (const [width, height, file] of [
+          [1440, 960, "proposta-desktop.png"],
+          [390, 844, "proposta-mobile.png"],
+        ]) {
+          await page.setViewportSize({ width, height });
+          await expect(
+            page.getByRole("heading", { name: "Movimento de caixa" }),
+          ).toBeVisible();
+          await page.screenshot({
+            path: join(shots, file),
+            fullPage: true,
+            animations: "disabled",
+          });
+        }
+        await page.getByLabel("Período do caixa").selectOption("7");
+        await expect(page.locator(".chart-days button")).toHaveCount(7);
+        await page.locator(".chart-days button").first().click();
+        await expect(
+          page.locator(".chart-days button").first(),
+        ).toHaveAttribute("aria-pressed", "true");
+        await page.getByRole("button", { name: "Próxima semana" }).click();
+        await expect(
+          page.getByText("Nenhum atendimento neste dia"),
+        ).toBeVisible();
+        await page.getByRole("button", { name: "Voltar para hoje" }).click();
+        await expect(
+          page.locator(".overview-appointments summary"),
+        ).toHaveCount(4);
+      }
       await page.getByRole("button", { name: "Mais", exact: true }).click();
       await page.getByRole("link", { name: "Serviços", exact: true }).click();
       await page

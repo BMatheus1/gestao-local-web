@@ -35,6 +35,7 @@ type Props = {
   children: ReactNode;
   scope?: string;
   sync?: ReactNode;
+  overview?: boolean;
 };
 export default function Shell({
   name,
@@ -45,6 +46,7 @@ export default function Shell({
   children,
   scope = "demo",
   sync,
+  overview = false,
 }: Props) {
   const key = "gestao-local:menu:" + scope;
   const [open, setOpen] = useState(
@@ -55,7 +57,11 @@ export default function Shell({
   const { pathname } = useLocation();
   return (
     <div
-      className={"workspace app-shell " + (open ? "expanded" : "collapsed")}
+      className={
+        "workspace app-shell " +
+        (open ? "expanded" : "collapsed") +
+        (overview ? " overview-shell" : "")
+      }
       style={colors}
       data-theme={theme ?? "light"}
     >
