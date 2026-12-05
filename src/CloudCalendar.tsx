@@ -5,12 +5,16 @@ import type { Entity } from "./cloud-sync";
 export default function CloudCalendar({
   records,
   create,
+  onAppointment,
 }: {
   records: Entity[];
   create?: (date: string) => void;
+  onAppointment: (id: string) => void;
 }) {
   const [reference, setReference] = useState(today()),
-    [view, setView] = useState("week");
+    [view, setView] = useState(() =>
+      matchMedia("(max-width: 767px)").matches ? "day" : "week",
+    );
   const names = records.filter((r) => r.collection === "names");
   const indexes = new Map(names.map((r, i) => [r.id, i]));
   const bookings = records.filter(
@@ -43,8 +47,7 @@ export default function CloudCalendar({
       ]),
   );
   return (
-    <details>
-      <summary>Calendário de atendimentos</summary>
+    <div className="interactive-calendar">
       <AgendaCalendar
         reference={reference}
         onReference={setReference}
@@ -53,9 +56,7 @@ export default function CloudCalendar({
         blockedDays={blockedDays}
         name={(index) => names[index]?.body?.name ?? "Cadastro arquivado"}
         create={create}
-        edit={(a) =>
-          document.getElementById("bookings" + bookings[a.id].id)?.focus()
-        }
+        edit={(a) => onAppointment(bookings[a.id].id)}
         dayActions={
           <div
             className="segmented"
@@ -82,6 +83,6 @@ export default function CloudCalendar({
           </div>
         }
       />
-    </details>
+    </div>
   );
 }

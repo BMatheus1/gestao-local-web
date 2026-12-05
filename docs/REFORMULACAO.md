@@ -29,3 +29,12 @@ Os seletores pesquisáveis oferecem sugestões por área e a opção **Outros** 
 O editor carrega PNG, JPEG ou WebP de até 12 MB e gera JPEG quadrado de 384 × 384 com zoom e reposicionamento. Essa imagem usa o campo de logo existente e aparece no cabeçalho e nas exportações que aceitam a marca. O nome comercial também é o nome exibido no painel. A PWA instalada segue o manifesto do produto.
 
 O roteiro comercial do Edge exercita login, menu, persistência, onboarding e os seletores com dados sintéticos. As capturas ficam no diretório indicado por `GL_SCREENSHOTS`. Google OAuth, Drive conectado a uma conta real e teclado em aparelhos físicos requerem homologação própria.
+
+## Agenda, financeiro e ações de histórico
+
+- A agenda autenticada abre o dia em telas estreitas e a semana em desktop. Mantém as três visualizações e o atalho de novo horário no calendário. Tocar em um evento abre um painel com status, recebimentos e as ações já permitidas para o atendimento.
+- O Financeiro coloca o resumo no topo e mostra receita, despesa por competência e caixa por mês no intervalo selecionado. As barras usam valores confirmados no banco, inclusive estornos e devoluções. Os totais de contas usam o vencimento das obrigações. Planejamento e exportações seguem no módulo.
+- O painel inicial inclui receita e despesas do mês, próximos atendimentos e alertas de itens zerados ou abaixo de um mínimo registrado. As preferências de ordem anteriores são preservadas.
+- Clientes, serviços e atendimentos têm lixeira com confirmação visual. O arquivamento utiliza as operações já existentes e preserva os vínculos históricos. O Financeiro e Vendas mantêm estornos e devoluções por operação.
+- O novo painel de atendimento reaproveita a revisão do registro e não introduz uma operação de remarcação. Arquivamento de produtos e despesas e cancelamento completo de vendas dependem de regras transacionais próprias. Categoria compartilhada e nome de exibição independente continuam fora desta entrega.
+- A revisão dispensa migrations. As capturas do Financeiro e da agenda no Playwright usam dados sintéticos. A origem comercial foi usada para validar a proteção de rota sem sessão. A validação com uma conta Google ou um aparelho físico depende de acesso específico.

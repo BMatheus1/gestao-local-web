@@ -1,3 +1,5 @@
+import { cloudReport } from "./CloudReport";
+import { TrendingUp, ReceiptText } from "lucide-react";
 import { useState } from "react";
 import { NavLink } from "react-router-dom";
 import {
@@ -20,6 +22,8 @@ const indicators = [
   ["Agendamentos de hoje", "/agenda", CalendarDays],
   ["Valor em estoque", "/estoque", Boxes],
   ["Clientes", "/clientes", Users],
+  ["Receita do mês", "/financeiro", TrendingUp],
+  ["Despesas do mês", "/financeiro", ReceiptText],
 ] as const;
 const shortcuts = [
   ["/agenda", "Novo agendamento"],
@@ -51,8 +55,7 @@ export default function PremiumDashboard({
         p &&
         Array.isArray(p.order) &&
         Array.isArray(p.hidden) &&
-        p.order.length === indicators.length &&
-        new Set(p.order).size === indicators.length &&
+        new Set(p.order).size === p.order.length &&
         p.order.every(
           (i: unknown) =>
             Number.isInteger(i) &&
@@ -63,6 +66,10 @@ export default function PremiumDashboard({
         return {
           ...initial,
           ...p,
+          order: [
+            ...p.order,
+            ...initial.order.filter((id) => !p.order.includes(id)),
+          ],
           shortcuts: Array.isArray(p.shortcuts)
             ? p.shortcuts.filter((key: unknown) =>
                 shortcuts.some(([path]) => path === key),
@@ -102,6 +109,24 @@ export default function PremiumDashboard({
         !["Cancelado", "Arquivado"].includes(r.body.status ?? ""),
     )
     .sort((a, b) => (a.body?.start ?? "").localeCompare(b.body?.start ?? ""));
+  const date = today();
+  const month = cloudReport(records, date.slice(0, 7) + "-01", date, 0);
+  const upcoming = valid
+    .filter(
+      (r) =>
+        r.collection === "bookings" &&
+        (r.body?.start?.slice(0, 10) ?? "") > date &&
+        !["Cancelado", "Arquivado", "Concluído", "Não compareceu"].includes(
+          r.body?.status ?? "",
+        ),
+    )
+    .sort((a, b) => (a.body?.start ?? "").localeCompare(b.body?.start ?? ""));
+  const lowStock = valid.filter(
+    (r) =>
+      r.collection === "items" &&
+      ((r.body?.quantity ?? 0) === 0 ||
+        (r.body?.minimum != null && (r.body.quantity ?? 0) < r.body.minimum)),
+  );
   const values = [
     money(
       sum(
@@ -141,6 +166,8 @@ export default function PremiumDashboard({
       valid.filter((r) => r.collection === "names" && r.body?.kind === "client")
         .length,
     ),
+    money(month.revenue),
+    money(month.expenses),
   ];
   const sales = valid
     .filter((r) => r.collection === "sales")
@@ -268,6 +295,42 @@ export default function PremiumDashboard({
             ))
           ) : (
             <p className="empty-state">Nenhum agendamento para hoje.</p>
+          )}
+        </section>
+        <section>
+          <div className="card-head">
+            <h2>Próximos atendimentos</h2>
+            <NavLink to="/agenda">Ver agenda</NavLink>
+          </div>
+          {upcoming.length ? (
+            upcoming.slice(0, 4).map((r) => (
+              <div className="record-row" key={r.id}>
+                <strong>{r.body?.name}</strong>
+                <span>{r.body?.start?.replace("T", " ")}</span>
+              </div>
+            ))
+          ) : (
+            <p className="empty-state">Nenhum atendimento futuro confirmado.</p>
+          )}
+        </section>
+        <section>
+          <div className="card-head">
+            <h2>Alertas de estoque</h2>
+            <NavLink to="/estoque">Ver estoque</NavLink>
+          </div>
+          {lowStock.length ? (
+            lowStock.slice(0, 4).map((r) => (
+              <div className="record-row" key={r.id}>
+                <strong>{r.body?.name}</strong>
+                <span>
+                  {(r.body?.quantity ?? 0) === 0
+                    ? "Sem estoque"
+                    : "Abaixo do mínimo"}
+                </span>
+              </div>
+            ))
+          ) : (
+            <p className="empty-state">Nenhum item requer reposição.</p>
           )}
         </section>
         <section>

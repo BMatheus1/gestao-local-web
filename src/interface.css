@@ -884,3 +884,192 @@
     gap: 0.25rem;
   }
 }
+
+.app-shell {
+  --card-shadow: 0 7px 26px #34250e09;
+  --chart-out: #a75b50;
+  --chart-flow: #397666;
+}
+.app-shell .dash-metrics > a,
+.dashboard-grid > section,
+.finance-insights {
+  box-shadow: var(--card-shadow);
+}
+.app-shell .dash-metrics > a:hover {
+  border-color: var(--accent);
+  background: var(--theme-highlight);
+}
+@media (min-width: 1200px) {
+  .app-shell .dash-metrics {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@media (min-width: 768px) {
+  .workspace.app-shell .desktop-nav {
+    background: color-mix(in srgb, var(--surface) 92%, var(--accent-soft));
+  }
+  .app-shell .desktop-nav .nav-group {
+    gap: 0.23rem;
+  }
+  .app-shell .desktop-nav .nav-group a {
+    padding-inline: 0.85rem;
+  }
+}
+.report-filters,
+.finance-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: 0.65rem;
+}
+.report-period {
+  margin-block: 0.85rem;
+}
+.finance-insights {
+  margin-block: 0.75rem 1rem;
+  padding: clamp(0.8rem, 2vw, 1.2rem);
+  border: 1px solid var(--control-border);
+  border-radius: 15px;
+  background: var(--surface);
+}
+.insight-head {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  margin-bottom: 0.95rem;
+}
+.app-shell .insight-head h3 {
+  margin: 0;
+}
+.insight-head p {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.trend-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 0.7rem;
+}
+.trend-month {
+  min-width: 0;
+  background: var(--background);
+  border-radius: 10px;
+  padding: 0.65rem;
+}
+.trend-row {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(1rem, 1fr) auto;
+  gap: 0.45rem;
+  align-items: center;
+  font-size: 0.73rem;
+  margin-top: 0.45rem;
+}
+.trend-row strong,
+.finance-totals strong {
+  font-variant-numeric: tabular-nums;
+}
+.trend-track {
+  height: 0.45rem;
+  background: var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.trend-fill {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  border-radius: 8px;
+}
+.trend-fill.expenses,
+.trend-fill.negative {
+  background: var(--chart-out);
+}
+.trend-fill.flow:not(.negative) {
+  background: var(--chart-flow);
+}
+.finance-totals {
+  margin-top: 0.9rem;
+}
+.finance-totals > div {
+  padding: 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.25rem 0.45rem;
+  align-items: center;
+}
+.finance-totals span {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+.finance-totals strong {
+  grid-column: 2;
+}
+.app-shell .appointment-row {
+  width: 100%;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  text-align: left;
+  gap: 0.65rem;
+  margin: 0.45rem 0;
+}
+.appointment-row span {
+  display: grid;
+}
+.appointment-row small {
+  color: var(--muted);
+}
+.appointment-sheet article {
+  border: 0;
+  padding-top: 0.25rem;
+}
+.badge-line,
+.dialog-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-block: 0.7rem;
+}
+.badge-line span {
+  border-radius: 999px;
+  padding: 0.25rem 0.65rem;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 0.78rem;
+}
+.confirmation-text {
+  margin-block: 0.7rem;
+}
+.app-shell .dialog-actions {
+  justify-content: flex-end;
+}
+.interactive-calendar .calendar-event {
+  border-left: 3px solid var(--accent);
+}
+.interactive-calendar .calendar-cell.is-today {
+  border-color: var(--accent);
+}
+@media (max-width: 767px) {
+  .interactive-calendar .calendar-grid:not(.calendar-day) {
+    grid-template-columns: repeat(7, minmax(4rem, 1fr));
+  }
+  .interactive-calendar .calendar-event {
+    overflow-wrap: anywhere;
+    min-width: 0;
+    font-size: 0.75rem;
+  }
+  .finance-totals {
+    grid-template-columns: 1fr;
+  }
+}
+
+.app-shell .appointment-sheet article > button {
+  margin: 0.45rem 0.4rem 0 0;
+}
+.app-shell .appointment-sheet article form {
+  margin-block: 0.6rem;
+}
+.app-shell .appointment-sheet .badge-line {
+  margin-bottom: 0.5rem;
+}

@@ -55,6 +55,32 @@ try {
   let active = 0,
     noAccess = false;
   const rows = [[], []];
+  const date = new Date().toLocaleDateString("en-CA");
+  const data = [
+    [
+      "bookings",
+      {
+        name: "Hidratação de teste",
+        start: date + "T13:30",
+        duration: 45,
+        status: "Confirmado",
+        amount: 15000,
+        paid: 0,
+      },
+    ],
+    [
+      "sales",
+      { name: "Venda de teste", date, amount: 9000, paid: 9000, cost: 2500 },
+    ],
+    [
+      "bills",
+      { name: "Despesa de teste", date, due: date, amount: 1200, paid: 0 },
+    ],
+    ["entries", { source: "sales", date, amount: 9000 }],
+  ];
+  data.forEach(([collection, body], index) =>
+    rows[1].push({ collection, body, id: randomUUID(), revision: index + 1 }),
+  );
   await ctx.routeWebSocket("**/realtime/**", (socket) => {
     socket.close();
   });
@@ -364,6 +390,83 @@ try {
         page.getByRole("button", { name: "Sérum", exact: true }),
       ).toBeVisible();
       await page.getByRole("button", { name: "Fechar seletor" }).click();
+      await page.getByRole("link", { name: "Clientes", exact: true }).click();
+      await page
+        .getByRole("button", { name: "Editar Cliente de teste", exact: true })
+        .click();
+      await page
+        .getByRole("textbox", { name: "Nome", exact: true })
+        .fill("Cliente revisado");
+      await page.getByRole("button", { name: "Salvar cadastro" }).click();
+      await expect(
+        page.getByText("Cliente revisado", { exact: true }),
+      ).toBeVisible();
+      await page
+        .getByRole("button", { name: "Arquivar Cliente revisado", exact: true })
+        .click();
+      await page
+        .getByRole("dialog")
+        .getByRole("button", { name: "Voltar", exact: true })
+        .click();
+      await expect(
+        page.getByText("Cliente revisado", { exact: true }),
+      ).toBeVisible();
+      await page
+        .getByRole("button", { name: "Arquivar Cliente revisado", exact: true })
+        .click();
+      await page
+        .getByRole("dialog")
+        .getByRole("button", { name: "Arquivar", exact: true })
+        .click();
+      await expect(
+        page.getByText("Cliente revisado", { exact: true }),
+      ).toHaveCount(0);
+      await page.getByRole("button", { name: "Mais", exact: true }).click();
+      await page.getByRole("link", { name: "Serviços", exact: true }).click();
+      await page
+        .getByRole("button", {
+          name: "Arquivar Atendimento personalizado",
+          exact: true,
+        })
+        .click();
+      await page
+        .getByRole("dialog")
+        .getByRole("button", { name: "Arquivar", exact: true })
+        .click();
+      await expect(page.locator(".directory-row")).toHaveCount(0);
+      await page.getByRole("link", { name: "Agenda", exact: true }).click();
+      await expect(page.locator(".calendar")).toBeVisible();
+      await page.locator(".calendar-event").first().click();
+      await expect(
+        page.getByRole("dialog", { name: "Detalhes do atendimento" }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("dialog").getByText("Sem recebimento", { exact: true }),
+      ).toBeVisible();
+      if (shots)
+        await page.screenshot({
+          path: join(shots, "agenda-mobile.png"),
+          animations: "disabled",
+        });
+      await page
+        .getByRole("button", { name: "Fechar atendimento", exact: true })
+        .click();
+      await page.getByRole("link", { name: "Financeiro", exact: true }).click();
+      await expect(
+        page.getByRole("heading", { name: "Evolução do período" }),
+      ).toBeVisible();
+      await expect(page.locator(".trend-fill.revenue")).toHaveCount(1);
+      if (shots)
+        await page.screenshot({
+          path: join(shots, "financeiro-mobile.png"),
+          animations: "disabled",
+        });
+      await page.setViewportSize({ width: 1366, height: 900 });
+      if (shots)
+        await page.screenshot({
+          path: join(shots, "financeiro-desktop.png"),
+          animations: "disabled",
+        });
     }
     await page.getByRole("button", { name: "Abrir menu da conta" }).click();
     await page.getByText("Sair ou trocar de conta").click();

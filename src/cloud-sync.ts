@@ -54,6 +54,7 @@ export type Entity = {
     parts?: { date: string; amount: number }[];
     description?: string;
     quantity?: number;
+    minimum?: number;
     unit?: string;
     value?: number;
     state?: string;

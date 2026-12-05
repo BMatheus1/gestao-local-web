@@ -1,3 +1,4 @@
+import FinanceTrends from "./FinanceTrends";
 import { useState } from "react";
 import { money, today } from "./domain";
 import { project, type Flow } from "./planning";
@@ -126,7 +127,55 @@ export function cloudReport(
     ["Contas a pagar vencidas hoje", money(overdue)],
     ["Caixa confirmado hoje", money(cash)],
   ];
-  return { rows, projection: project(cash, today(), to, reserve, obligations) };
+  return {
+    rows,
+    revenue,
+    expenses,
+    flow,
+    obligations,
+    projection: project(cash, today(), to, reserve, obligations),
+  };
+}
+export function financeSeries(records: Entity[], from: string, to: string) {
+  if (!from || !to || from > to) return [];
+  const start = new Date(from.slice(0, 7) + "-01T12:00:00Z"),
+    end = new Date(to.slice(0, 7) + "-01T12:00:00Z");
+  const monthCount =
+    (end.getUTCFullYear() - start.getUTCFullYear()) * 12 +
+    end.getUTCMonth() -
+    start.getUTCMonth() +
+    1;
+  if (!Number.isFinite(monthCount) || monthCount < 1) return [];
+  if (monthCount > 12) {
+    const { revenue, expenses, flow } = cloudReport(records, from, to, 0);
+    return [{ label: "Período completo", revenue, expenses, flow }];
+  }
+  return Array.from({ length: monthCount }, (_, i) => {
+    const current = new Date(
+      Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + i, 1),
+    );
+    const last = new Date(
+      Date.UTC(current.getUTCFullYear(), current.getUTCMonth() + 1, 0),
+    );
+    const monthStart = current.toISOString().slice(0, 10),
+      monthEnd = last.toISOString().slice(0, 10);
+    const { revenue, expenses, flow } = cloudReport(
+      records,
+      from > monthStart ? from : monthStart,
+      to < monthEnd ? to : monthEnd,
+      0,
+    );
+    return {
+      label: current.toLocaleDateString("pt-BR", {
+        month: "short",
+        year: "numeric",
+        timeZone: "UTC",
+      }),
+      revenue,
+      expenses,
+      flow,
+    };
+  });
 }
 export default function CloudReport({
   records,
@@ -140,7 +189,12 @@ export default function CloudReport({
     [to, end] = useState(now),
     [error, notify] = useState("");
   const valid = Boolean(from && to && from <= to);
-  const { rows, projection } = cloudReport(records, from, to, cash);
+  const { rows, projection, obligations } = cloudReport(
+    records,
+    from,
+    to,
+    cash,
+  );
   async function download(fmt: "PDF" | "CSV" | "Excel") {
     try {
       const identity = records.find((r) => r.collection === "identity")?.body;
@@ -168,48 +222,93 @@ export default function CloudReport({
     }
   }
   return (
-    <details>
-      <summary>Fechamento e projeção de caixa</summary>
-      <label>
-        Início do período
-        <input
-          type="date"
-          value={from}
-          onChange={(e) => start(e.target.value)}
-        />
-      </label>
-      <label>
-        Fim do período
-        <input type="date" value={to} onChange={(e) => end(e.target.value)} />
-      </label>
+    <details open>
+      <summary>Indicadores, fechamento e projeção</summary>
+      <div className="report-filters">
+        <label>
+          Início do período
+          <input
+            type="date"
+            value={from}
+            onChange={(e) => start(e.target.value)}
+          />
+        </label>
+        <label>
+          Fim do período
+          <input type="date" value={to} onChange={(e) => end(e.target.value)} />
+        </label>
+      </div>
+      <div className="segmented report-period">
+        <button
+          type="button"
+          className="secondary"
+          onClick={() => {
+            start(now.slice(0, 7) + "-01");
+            end(now);
+          }}
+        >
+          Este mês
+        </button>
+        <button
+          type="button"
+          className="secondary"
+          onClick={() => {
+            const date = new Date(now + "T12:00:00Z");
+            date.setUTCDate(1);
+            date.setUTCMonth(date.getUTCMonth() - 2);
+            start(date.toISOString().slice(0, 10));
+            end(now);
+          }}
+        >
+          Últimos 3 meses
+        </button>
+      </div>
       {valid ? (
         <>
-          <table>
-            <tbody>
-              {rows.map(([label, value]) => (
-                <tr key={label}>
-                  <th>{label}</th>
-                  <td>{value}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {to >= now && (
-            <>
-              <h3>Projeção a partir de hoje</h3>
-              {projection.map((p) => (
-                <p key={p.date}>
-                  {p.date} · {money(p.projected)} · Cenário conservador{" "}
-                  {money(p.conservative)} · {p.level}
-                </p>
-              ))}
-            </>
-          )}
-          {(["CSV", "Excel", "PDF"] as const).map((fmt) => (
-            <button key={fmt} onClick={() => download(fmt)}>
-              Exportar {fmt}
-            </button>
-          ))}
+          <FinanceTrends
+            series={financeSeries(records, from, to)}
+            receivable={obligations
+              .filter(
+                (o) => o.kind === "A receber" && o.date >= from && o.date <= to,
+              )
+              .reduce((s, o) => s + o.amount, 0)}
+            payable={
+              -obligations
+                .filter(
+                  (o) => o.kind === "A pagar" && o.date >= from && o.date <= to,
+                )
+                .reduce((s, o) => s + o.amount, 0)
+            }
+          />
+          <details className="report-table">
+            <summary>Detalhes e exportação</summary>
+            <table>
+              <tbody>
+                {rows.map(([label, value]) => (
+                  <tr key={label}>
+                    <th>{label}</th>
+                    <td>{value}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {to >= now && (
+              <>
+                <h3>Projeção a partir de hoje</h3>
+                {projection.map((p) => (
+                  <p key={p.date}>
+                    {p.date} · {money(p.projected)} · Cenário conservador{" "}
+                    {money(p.conservative)} · {p.level}
+                  </p>
+                ))}
+              </>
+            )}
+            {(["CSV", "Excel", "PDF"] as const).map((fmt) => (
+              <button key={fmt} onClick={() => download(fmt)}>
+                Exportar {fmt}
+              </button>
+            ))}
+          </details>
         </>
       ) : (
         <p>Revise o intervalo de datas.</p>

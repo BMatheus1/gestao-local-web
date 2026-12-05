@@ -1,3 +1,5 @@
+import { ConfirmAction } from "./components/ConfirmAction";
+import { Pencil } from "lucide-react";
 import PremiumDashboard from "./PremiumDashboard";
 import { practiceSuggestions } from "./aesthetics";
 import { ValuePicker } from "./components/ValuePicker";
@@ -228,7 +230,11 @@ export default function CloudDirectory({
         />
       )}
       {editable && directory && (
-        <form key={page + (edit?.id ?? "novo") + formVersion} onSubmit={save}>
+        <form
+          className="directory-form"
+          key={page + (edit?.id ?? "novo") + formVersion}
+          onSubmit={save}
+        >
           <fieldset>
             <input type="hidden" name="kind" value={kind} />
             {kind === "service" ? (
@@ -305,23 +311,32 @@ export default function CloudDirectory({
               <strong>{r.body!.name}</strong>{" "}
               {editable && (
                 <>
-                  <button onClick={() => setEdit(r)}>Editar</button>
-                  {r.collection === "names" && (
-                    <button
-                      className="danger"
-                      onClick={async () => {
-                        if (!confirm("Arquivar este cadastro?")) return;
-                        try {
-                          await db.enqueue({ ...r, body: null });
-                          refresh((t) => t + 1);
-                        } catch {
-                          notify("Registro com alteração pendente.");
-                        }
-                      }}
-                    >
-                      Arquivar
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    className="secondary icon-button"
+                    title="Editar cadastro"
+                    aria-label={"Editar " + r.body?.name}
+                    onClick={() => {
+                      setEdit(r);
+                      requestAnimationFrame(() =>
+                        document
+                          .querySelector<HTMLElement>(
+                            ".directory-form :is(input:not([type=hidden]),.picker-trigger)",
+                          )
+                          ?.focus(),
+                      );
+                    }}
+                  >
+                    <Pencil size={17} />
+                  </button>
+                  <ConfirmAction
+                    title={"Arquivar " + r.body?.name}
+                    description="O cadastro ficará indisponível para novos lançamentos. As operações ligadas a ele continuam registradas."
+                    action={async () => {
+                      await db.enqueue({ ...r, body: null });
+                      refresh((t) => t + 1);
+                    }}
+                  />
                 </>
               )}
             </article>
@@ -353,14 +368,6 @@ export default function CloudDirectory({
             </button>
           </article>
         ))}
-      {page === "/financeiro" && (
-        <CloudRegister
-          db={db}
-          records={records}
-          editable={editable}
-          changed={() => refresh((t) => t + 1)}
-        />
-      )}
       {["/financeiro", "/estoque", "/vendas", "/servicos", "/agenda"].includes(
         page,
       ) && (
@@ -370,6 +377,14 @@ export default function CloudDirectory({
           segment={identity?.body?.segment}
           records={records}
           db={db}
+          editable={editable}
+          changed={() => refresh((t) => t + 1)}
+        />
+      )}
+      {page === "/financeiro" && (
+        <CloudRegister
+          db={db}
+          records={records}
           editable={editable}
           changed={() => refresh((t) => t + 1)}
         />
