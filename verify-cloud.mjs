@@ -421,9 +421,16 @@ try {
     } else {
       await page.getByRole("button", { name: "Recolher menu" }).click();
       await page.reload();
-      await expect(
-        page.getByRole("button", { name: "Abrir menu", exact: true }),
-      ).toBeVisible();
+      const sidebarToggle = page.locator(".desktop-nav .nav-toggle");
+      await expect(sidebarToggle).toHaveAccessibleName("Abrir menu");
+      await page.getByRole("button", { name: "Abrir menu da conta" }).click();
+      const account = page.getByRole("dialog", { name: "Minha conta" });
+      await expect(account.getByText("Sair ou trocar de conta")).toBeVisible();
+      await account.getByRole("button", { name: "Abrir menu", exact: true }).click();
+      await expect(account).not.toBeVisible();
+      await expect(sidebarToggle).toHaveAccessibleName("Recolher menu");
+      await page.reload();
+      await expect(sidebarToggle).toHaveAttribute("aria-expanded", "true");
     }
     await page.evaluate(async () => {
       await navigator.serviceWorker.ready;
@@ -766,6 +773,8 @@ try {
       ).toBeVisible();
     }
     await page.getByRole("button", { name: "Abrir menu da conta" }).click();
+    if (await page.evaluate(() => innerWidth < 768))
+      await expect(page.locator(".account-nav-toggle")).toBeHidden();
     await page.getByText("Sair ou trocar de conta").click();
     await expect(page.getByRole("heading", { name: "Entrar" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Loja " + i })).toHaveCount(

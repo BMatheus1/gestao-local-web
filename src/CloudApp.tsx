@@ -2,7 +2,7 @@ import { Layers3, Eye, EyeOff, LogOut } from "lucide-react";
 import CloudBackup from "./CloudBackup";
 import InitialTransfer from "./InitialTransfer";
 import { createClient, type Session } from "@supabase/supabase-js";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { cloudConfig } from "./cloud-config";
 import CloudDirectory from "./CloudDirectory";
 function readConfig() {
@@ -248,13 +248,16 @@ export default function CloudApp() {
   }
   const active =
     scoped && verified === token && members.find((m) => m.workspace === scope);
-  const account = (
+  const renderAccount = (menuToggle?: ReactNode) => (
     <div className="account">
       <span>{session?.user.email}</span>
-      <button disabled={busy} onClick={logout}>
-        <LogOut size={16} />
-        Sair ou trocar de conta
-      </button>
+      <div className="account-actions">
+        <button type="button" disabled={busy} onClick={logout}>
+          <LogOut size={16} />
+          Sair ou trocar de conta
+        </button>
+        {menuToggle}
+      </div>
     </div>
   );
   const switcher = (
@@ -284,7 +287,7 @@ export default function CloudApp() {
         workspace={scope}
         name={active.gl_workspace.name}
         editable={active.role !== "reader"}
-        profile={account}
+        profile={renderAccount}
         settings={
           <>
             {switcher}
@@ -330,7 +333,7 @@ export default function CloudApp() {
           <>
             <h1>Acesso ao estabelecimento</h1>
             {switcher}
-            {account}
+            {renderAccount()}
           </>
         ) : (
           <>

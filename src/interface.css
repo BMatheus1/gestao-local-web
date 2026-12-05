@@ -39,9 +39,9 @@
   border-right: 1px solid var(--line);
 }
 .shell-brand,
-.nav-toggle,
 .app-shell nav a,
 .account,
+.account-actions,
 .shell-header,
 .establishment,
 .header-actions,
@@ -100,8 +100,7 @@
   font-weight: 650;
   cursor: pointer;
 }
-.app-shell button.secondary,
-.app-shell .nav-toggle {
+.app-shell button.secondary {
   background: var(--surface);
   color: var(--accent);
   border-color: var(--line);
@@ -464,17 +463,18 @@
   }
   .collapsed
     .desktop-nav
-    :is(.nav-group p, a span, .shell-brand strong, .nav-toggle span) {
+    :is(.nav-group p, a span, .shell-brand strong) {
     display: none;
   }
-  .collapsed .nav-toggle {
-    padding: 0.55rem;
+  .app-shell.collapsed .desktop-nav .nav-toggle {
+    margin-inline: auto;
   }
   .collapsed .shell-brand {
     justify-content: center;
   }
 }
 @media (max-width: 767px) {
+  .app-shell .nav-toggle.account-nav-toggle,
   .workspace.app-shell .desktop-nav {
     display: none;
   }
@@ -683,8 +683,26 @@
 .app-shell button:not(:disabled):active {
   transform: scale(0.985);
 }
-.app-shell .desktop-nav .nav-toggle:hover {
+.app-shell button.nav-toggle {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  min-height: 36px;
+  padding: 0;
+  color: var(--muted);
+  background: transparent;
+}
+.app-shell .desktop-nav .nav-toggle {
+  margin: 0.4rem 0 0 auto;
+}
+.app-shell button.nav-toggle:not(:disabled):hover {
   background: var(--theme-hover);
+  color: var(--accent);
+  box-shadow: none;
+}
+.sheet .account-actions {
+  gap: 0.35rem;
 }
 .app-shell .desktop-nav .nav-group .active {
   position: relative;

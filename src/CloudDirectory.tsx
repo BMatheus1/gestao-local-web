@@ -40,7 +40,7 @@ export default function CloudDirectory({
   workspace: string;
   name: string;
   editable: boolean;
-  profile: ReactNode;
+  profile: (menuToggle: ReactNode) => ReactNode;
   settings: ReactNode;
 }) {
   const page = useLocation().pathname.replace(/\/$/, "") || "/";

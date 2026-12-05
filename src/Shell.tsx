@@ -9,7 +9,8 @@ import {
   ShoppingBag,
   CalendarDays,
   Settings,
-  PanelLeft,
+  PanelLeftClose,
+  PanelLeftOpen,
   Layers3,
   Ellipsis,
   X,
@@ -31,7 +32,7 @@ type Props = {
   logo?: string | null;
   colors: CSSProperties;
   theme?: string;
-  profile?: ReactNode;
+  profile?: (menuToggle: ReactNode) => ReactNode;
   children: ReactNode;
   scope?: string;
   sync?: ReactNode;
@@ -55,6 +56,12 @@ export default function Shell({
   const menu = useRef<HTMLDialogElement>(null);
   const account = useRef<HTMLDialogElement>(null);
   const { pathname } = useLocation();
+  const menuToggleLabel = open ? "Recolher menu" : "Abrir menu";
+  const MenuToggleIcon = open ? PanelLeftClose : PanelLeftOpen;
+  function toggleMenu() {
+    setOpen(!open);
+    localStorage.setItem(key, open ? "compact" : "expanded");
+  }
   return (
     <div
       className={
@@ -95,18 +102,15 @@ export default function Shell({
           ))}
         </nav>
         <button
-          className="nav-toggle secondary"
+          type="button"
+          className="nav-toggle"
           aria-controls="menu-principal"
           aria-expanded={open}
-          aria-label={open ? "Recolher menu" : "Abrir menu"}
-          title={open ? "Recolher menu" : "Abrir menu"}
-          onClick={() => {
-            setOpen(!open);
-            localStorage.setItem(key, open ? "compact" : "expanded");
-          }}
+          aria-label={menuToggleLabel}
+          title={menuToggleLabel}
+          onClick={toggleMenu}
         >
-          <PanelLeft size={19} />
-          <span>{open ? "Recolher menu" : "Expandir menu"}</span>
+          <MenuToggleIcon size={17} aria-hidden="true" />
         </button>
       </aside>
       <div className="shell-body">
@@ -211,7 +215,22 @@ export default function Shell({
               <X size={20} />
             </button>
           </div>
-          {profile}
+          {profile(
+            <button
+              type="button"
+              className="nav-toggle account-nav-toggle"
+              aria-controls="menu-principal"
+              aria-expanded={open}
+              aria-label={menuToggleLabel}
+              title={menuToggleLabel}
+              onClick={() => {
+                toggleMenu();
+                account.current?.close();
+              }}
+            >
+              <MenuToggleIcon size={17} aria-hidden="true" />
+            </button>,
+          )}
           <NavLink to="/configuracoes" onClick={() => account.current?.close()}>
             Configurações e estabelecimento
           </NavLink>
