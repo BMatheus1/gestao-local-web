@@ -1,0 +1,9 @@
+project_id = "gestao-local-web"
+
+[auth]
+site_url = "http://127.0.0.1:46382"
+enable_signup = false
+
+[auth.email]
+enable_signup = false
+enable_confirmations = true

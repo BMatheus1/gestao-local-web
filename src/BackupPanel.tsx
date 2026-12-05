@@ -1,3 +1,5 @@
+import PriImportPanel from './PriImportPanel'
+import DrivePanel from './DrivePanel'
 import {restore,undoRestore} from './restore'
 import {useState} from 'react'
 import {archive,inspectArchive,newRecoveryKey} from './archive'
@@ -34,5 +36,5 @@ export default function BackupPanel(){
  <button onClick={()=>work()}>Exportar cópia criptografada</button>
  <label>Verificar arquivo de backup<input type="file" accept=".json" onChange={e=>{const file=e.target.files?.[0];select(file);if(file)void work(file)}}/></label>
  <button disabled={!selected} onClick={()=>recover(false)}>Restaurar arquivo selecionado</button><button onClick={()=>recover(true)}>Recuperar cópia anterior</button>
- <p role="status">{message}</p></section>
+ <p role="status">{message}</p><PriImportPanel recoveryKey={key}/>{import.meta.env.VITE_GOOGLE_DRIVE_CLIENT_ID && <DrivePanel recoveryKey={key}/>}</section>
 }

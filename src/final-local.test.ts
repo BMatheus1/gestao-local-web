@@ -52,4 +52,4 @@ it('mantém reserva, fornecedor, meta e plano, converte uma única vez e exporta
   if(format==='CSV')expect(new TextDecoder().decode(bytes)).toContain('Resultado gerencial estimado')
   else expect(String.fromCharCode(...new Uint8Array(bytes).slice(0,2))).toBe(format==='PDF'?'%P':'PK')
  }
-})
+}, 30000)

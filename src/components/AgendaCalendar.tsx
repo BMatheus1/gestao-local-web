@@ -35,7 +35,7 @@ export function AgendaCalendar({
   blockedDays: Map<string, { reason: string | null }>;
   dayActions: ReactNode;
   name: (id: number) => string;
-  create: (date: string) => void;
+  create?: (date: string) => void;
   edit: (appointment: Appointment) => void;
 }) {
   const range = calendarRange(reference, view);
@@ -131,7 +131,7 @@ export function AgendaCalendar({
                     day: "numeric",
                   })}
                 </button>
-                {!blocked && (
+                {!blocked && create && (
                   <button
                     aria-label={`Novo horário em ${date}`}
                     onClick={() => create(date)}

@@ -1,3 +1,4 @@
+import UpdateNotice from './UpdateNotice'
 import {themes,themeStyle} from './themes'
 import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -119,4 +120,6 @@ function App() {
   </div>
 }
 
-createRoot(document.getElementById('root')!).render(<BrowserRouter><App /></BrowserRouter>)
+const CloudApp=lazy(()=>import('./CloudApp'))
+const onlineMode=Boolean(import.meta.env.VITE_SUPABASE_URL || import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY)
+createRoot(document.getElementById('root')!).render(<BrowserRouter><UpdateNotice/><Suspense fallback={<p>Carregando…</p>}>{onlineMode?<CloudApp/>:<App/>}</Suspense></BrowserRouter>)
