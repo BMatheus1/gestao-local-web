@@ -27,7 +27,7 @@ const monthLabel = (date: string) =>
 const outflows = ["bills", "retirada", "prolabore"];
 export function cashBuckets(records: Entity[], end: string, days: number) {
   const from = offsetDate(end, 1 - days),
-    count = days === 7 ? 7 : 6;
+    count = days <= 7 ? days : 6;
   const boundaries = Array.from({ length: count + 1 }, (_, i) =>
     offsetDate(from, Math.floor((i * days) / count)),
   );
@@ -66,14 +66,26 @@ function line(values: number[], min: number, max: number) {
     })
     .join(" ");
 }
-export default function OverviewCashChart({ records }: { records: Entity[] }) {
+export default function OverviewCashChart({
+  records,
+  range,
+}: {
+  records: Entity[];
+  range?: { from: string; to: string };
+}) {
   const todayDate = today(),
     [days, setDays] = useState(30),
     [selected, setSelected] = useState<number>();
   const gradient = useId();
+  const end = range?.to ?? todayDate;
+  const period = range
+    ? Math.round(
+        (utc(range.to).getTime() - utc(range.from).getTime()) / 86400000,
+      ) + 1
+    : days;
   const series = useMemo(
-    () => cashBuckets(records, todayDate, days),
-    [records, todayDate, days],
+    () => cashBuckets(records, end, period),
+    [records, end, period],
   );
   const totals = series.reduce(
     (acc, p) => ({
@@ -111,13 +123,15 @@ export default function OverviewCashChart({ records }: { records: Entity[] }) {
           <h2>Movimento de caixa</h2>
           <p>Entradas e saídas registradas</p>
         </div>
-        <NavLink
-          className="overview-icon-link"
-          to="/financeiro"
-          aria-label="Abrir Financeiro"
-        >
-          <ArrowUpRight size={17} />
-        </NavLink>
+        {!range && (
+          <NavLink
+            className="overview-icon-link"
+            to="/financeiro"
+            aria-label="Abrir Financeiro"
+          >
+            <ArrowUpRight size={17} />
+          </NavLink>
+        )}
       </div>
       <div className="overview-chart-summary">
         <div>
@@ -137,20 +151,22 @@ export default function OverviewCashChart({ records }: { records: Entity[] }) {
             )}
           </strong>
         </div>
-        <label className="overview-select">
-          <span className="sr-only">Período do caixa</span>
-          <select
-            value={days}
-            onChange={(e) => {
-              setDays(Number(e.target.value));
-              setSelected(undefined);
-            }}
-          >
-            <option value={7}>7 dias</option>
-            <option value={30}>30 dias</option>
-            <option value={90}>90 dias</option>
-          </select>
-        </label>
+        {!range && (
+          <label className="overview-select">
+            <span className="sr-only">Período do caixa</span>
+            <select
+              value={days}
+              onChange={(e) => {
+                setDays(Number(e.target.value));
+                setSelected(undefined);
+              }}
+            >
+              <option value={7}>7 dias</option>
+              <option value={30}>30 dias</option>
+              <option value={90}>90 dias</option>
+            </select>
+          </label>
+        )}
       </div>
       {hasData ? (
         <div className="overview-chart-content">
@@ -210,7 +226,7 @@ export default function OverviewCashChart({ records }: { records: Entity[] }) {
                 />
                 <path d={income} className="chart-income" />
                 <path d={outcome} className="chart-outcome" />
-                {selected !== undefined && (
+                {current && selected !== undefined && (
                   <line
                     x1={chartX(selected, series.length)}
                     x2={chartX(selected, series.length)}

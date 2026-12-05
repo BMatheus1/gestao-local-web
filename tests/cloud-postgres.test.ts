@@ -33,6 +33,9 @@ beforeAll(async () => {
     "202612040002_finance.sql",
     "202612040003_initial_transfer.sql",
     "202612040004_cloud_backup.sql",
+    "202612050001_reschedule.sql",
+    "202612050002_identity_and_directory.sql",
+    "202612050003_catalog_operations.sql",
   ])
     await db.exec(await readFile("supabase/migrations/" + file, "utf8"));
   await db.query("insert into auth.users values($1),($2)", [user, other]);
@@ -541,4 +544,152 @@ it("consome a ficha confirmada exatamente uma vez e preserva o custo histórico"
       )
     ).rows[0].body.materialCost,
   ).toBe(1500);
+});
+it("remarca uma consulta com sinal, mantém uma única entrada e rejeita interseção e revisão antiga", async () => {
+  await login("authenticated", user);
+  const target = crypto.randomUUID(),
+    otherBooking = crypto.randomUUID();
+  const first = await finance({
+    action: "booking",
+    target,
+    name: "Procedimento",
+    amount: 15000,
+  });
+  const paid = await finance({
+    action: "payment",
+    target,
+    collection: "bookings",
+    amount: 5000,
+    expected: first,
+  });
+  const second = await finance({
+    action: "booking",
+    target: otherBooking,
+    name: "Outro horário",
+    amount: 20000,
+  });
+  const command = {
+    action: "reschedule",
+    target,
+    expected: paid,
+    start: "2032-02-14T13:30",
+    duration: 60,
+  };
+  async function reschedule(cmd: object, op = crypto.randomUUID()) {
+    return (
+      await db.query("select public.gl_reschedule($1,$2,$3) revision", [
+        w,
+        op,
+        JSON.stringify(cmd),
+      ])
+    ).rows[0].revision;
+  }
+  const op = crypto.randomUUID(),
+    revision = await reschedule(command, op);
+  expect(await reschedule(command, op)).toBe(revision);
+  await expect(reschedule(command)).rejects.toThrow("Conflito");
+  await expect(
+    reschedule({
+      ...command,
+      target: otherBooking,
+      expected: second,
+      start: "2032-02-14T14:00",
+    }),
+  ).rejects.toThrow("Horário ocupado");
+  const current = (
+    await db.query(
+      "select body from gl_record where workspace=$1 and collection='bookings' and id=$2",
+      [w, target],
+    )
+  ).rows[0].body;
+  expect(current).toMatchObject({
+    start: command.start,
+    duration: 60,
+    paid: 5000,
+    amount: 15000,
+  });
+  const entries = await db.query(
+    "select body from gl_record where workspace=$1 and collection='entries' and body->>'origin'=$2",
+    [w, target],
+  );
+  expect(entries.rows).toHaveLength(1);
+  await login("authenticated", other);
+  await expect(reschedule(command)).rejects.toThrow("Acesso");
+});
+it("salva metadados do catálogo sem permitir sobrescrever campos internos", async () => {
+  await login("authenticated", user);
+  const id = crypto.randomUUID(),
+    body = {
+      kind: "service",
+      name: "Hidratação",
+      category: "Cabelo",
+      duration: 45,
+      price: 12000,
+      cost: 2000,
+      pricing: { recipe: ["inválida"] },
+    };
+  await db.query("select gl_edit($1,$2,'names',$3,0,$4)", [
+    w,
+    crypto.randomUUID(),
+    id,
+    JSON.stringify(body),
+  ]);
+  const stored = (
+    await db.query(
+      "select body from gl_record where workspace=$1 and collection='names' and id=$2",
+      [w, id],
+    )
+  ).rows[0].body;
+  expect(stored).toMatchObject({
+    category: "Cabelo",
+    duration: 45,
+    price: 12000,
+    cost: 2000,
+  });
+  expect(stored).not.toHaveProperty("pricing");
+});
+
+it("arquiva produto sem movimento e cancela despesa avulsa preservando o histórico", async () => {
+  await login("authenticated", user);
+  const item = crypto.randomUUID(),
+    expense = crypto.randomUUID();
+  const product = await finance({
+    action: "item",
+    target: item,
+    name: "Sérum",
+    category: "Facial",
+    use: "Revenda",
+    amount: 1000,
+  });
+  const edited = await finance({
+    action: "itemEdit",
+    target: item,
+    expected: product,
+    name: "Sérum suave",
+    amount: 1300,
+  });
+  await finance({ action: "itemArchive", target: item, expected: edited });
+  await expect(
+    finance({ action: "buy", target: item, amount: 6000, quantity: 2000 }),
+  ).rejects.toThrow("arquivado");
+  const bill = await finance({
+    action: "expense",
+    target: expense,
+    name: "Decoração",
+    category: "Melhorias",
+    amount: 5000,
+  });
+  await finance({ action: "expenseCancel", target: expense, expected: bill });
+  const stored = (
+    await db.query(
+      "select body from gl_record where workspace=$1 and collection='bills' and id=$2",
+      [w, expense],
+    )
+  ).rows[0].body;
+  expect(stored).toMatchObject({
+    status: "Cancelado",
+    category: "Melhorias",
+    amount: 5000,
+    paid: 0,
+  });
 });

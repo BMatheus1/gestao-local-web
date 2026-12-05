@@ -1,3 +1,4 @@
+import type { CategoryCatalog } from "./CategorySettings";
 import Dexie, { type Table } from "dexie";
 import type { SupabaseClient } from "@supabase/supabase-js";
 export type Command = {
@@ -21,6 +22,17 @@ export type Entity = {
   revision: number;
   body: {
     name?: string;
+    displayName?: string;
+    secondary?: string;
+    phone?: string;
+    email?: string;
+    category?: string;
+    catalog?: CategoryCatalog;
+    use?: string;
+    brand?: string;
+    origin?: string;
+    notes?: string;
+    price?: number;
     logo?: string | null;
     owner?: string;
     segment?: string;
@@ -117,11 +129,16 @@ export async function synchronize(
     const e = pending.entity;
     const result = pending.command
       ? await client
-          .rpc("gl_finance", {
-            w: workspace,
-            op: pending.op,
-            cmd: pending.command,
-          })
+          .rpc(
+            pending.command.action === "reschedule"
+              ? "gl_reschedule"
+              : "gl_finance",
+            {
+              w: workspace,
+              op: pending.op,
+              cmd: pending.command,
+            },
+          )
           .abortSignal(signal)
       : await client
           .rpc("gl_edit", {

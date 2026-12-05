@@ -1,4 +1,5 @@
-.overview-shell {
+.overview-shell,
+.module-shell {
   --overview-paper: var(--surface);
   --overview-text: var(--ink);
   --overview-muted: var(--muted);
@@ -10,7 +11,8 @@
   --overview-shadow: 0 1px 3px #30251509, 0 9px 24px #30251506;
   --overview-motion: 160ms ease;
 }
-.overview-shell[data-theme="dark"] {
+.overview-shell[data-theme="dark"],
+.module-shell[data-theme="dark"] {
   --overview-out: #a5c9ac;
 }
 .app-shell.overview-shell main {
@@ -665,4 +667,366 @@
   .chart-canvas {
     height: clamp(155px, 14vw, 205px);
   }
+}
+
+.app-shell.module-shell main {
+  max-width: 115rem;
+  padding: clamp(0.9rem, 2.4vw, 2.15rem);
+}
+.app-shell .module-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+  gap: 0.85rem;
+  margin-bottom: 1rem;
+}
+.app-shell .module-header nav {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0;
+  color: var(--overview-muted);
+  font-size: 0.76rem;
+  font-weight: 620;
+}
+.app-shell .module-header h1 {
+  margin: 0.35rem 0 0.25rem;
+  font-size: clamp(2rem, 3.2vw, 3.3rem);
+  line-height: 1.04;
+}
+.module-header p {
+  color: var(--overview-muted);
+  font-size: 0.84rem;
+}
+.module-actions,
+.module-facts,
+.module-metrics,
+.field-grid,
+.calendar-filters,
+.finance-module-grid {
+  display: grid;
+  gap: 0.7rem;
+}
+.module-actions {
+  display: flex;
+  flex-wrap: wrap;
+}
+.module-metrics {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-block: 0.6rem 1rem;
+}
+.field-grid,
+.calendar-filters {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-block: 0.55rem;
+}
+.app-shell .module-facts {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin: 0.7rem 0;
+}
+.app-shell .module-facts > div {
+  align-items: start;
+  display: grid;
+  gap: 0.2rem;
+  padding: 0.55rem;
+  background: var(--overview-wash);
+  border: 0;
+  border-radius: 8px;
+}
+.module-facts dt {
+  font-size: 0.75rem;
+  color: var(--overview-muted);
+}
+.module-facts dd {
+  font-weight: 650;
+  margin: 0;
+}
+.module-metrics > div {
+  display: grid;
+  gap: 0.3rem;
+  background: var(--overview-wash);
+  padding: 0.75rem;
+  border-radius: var(--overview-radius);
+  border: 1px solid var(--overview-border);
+}
+.module-metrics span {
+  font-size: 0.75rem;
+  color: var(--overview-muted);
+}
+.module-metrics strong {
+  font-size: clamp(1rem, 2vw, 1.65rem);
+  font-variant-numeric: tabular-nums;
+}
+.app-shell.module-shell main > :is(section, form, details),
+.app-shell.module-shell .finance-insights {
+  border-radius: var(--overview-radius);
+  border-color: var(--overview-border);
+  box-shadow: var(--overview-shadow);
+}
+.app-shell.module-shell .desktop-nav .shell-brand {
+  border-bottom: 1px solid var(--overview-border);
+  padding-bottom: 0.8rem;
+}
+.module-shell .desktop-nav .nav-toggle {
+  width: 100%;
+  justify-content: center;
+}
+.app-shell .settings-group > summary,
+.app-shell .identity-editor > summary {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-height: 47px;
+  padding: 0.5rem 0;
+}
+.settings-group > summary::after,
+.identity-editor > summary::after {
+  content: "+";
+  margin-left: auto;
+  color: var(--overview-gold);
+  font-size: 1.1rem;
+}
+.settings-group[open] > summary::after,
+.identity-editor[open] > summary::after {
+  content: "−";
+}
+.settings-group summary svg {
+  color: var(--overview-gold);
+}
+.finance-module-grid {
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  align-items: start;
+}
+.app-shell .finance-module-grid .finance-insights {
+  margin: 0;
+}
+.app-shell .finance-module-grid .trend-row {
+  grid-template-columns: 4.9rem minmax(0.65rem, 1fr) auto;
+}
+.slot-strip {
+  margin: 0.7rem 0;
+  padding: 0.75rem;
+  background: var(--overview-wash);
+  border-radius: 10px;
+}
+.slot-strip > strong {
+  font-size: 0.8rem;
+}
+.slot-strip > div {
+  display: flex;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+  margin-top: 0.45rem;
+}
+.app-shell .slot-strip button {
+  padding: 0.4rem 0.62rem;
+  font-size: 0.8rem;
+}
+.app-shell .interactive-calendar .calendar-grid {
+  gap: 0.2rem;
+}
+.app-shell .interactive-calendar .calendar-select-day[aria-pressed="true"] {
+  background: var(--overview-gold);
+  color: var(--theme-onAccent);
+}
+.app-shell .interactive-calendar .calendar-cell {
+  border-color: var(--overview-border);
+}
+.app-shell .directory-row {
+  background: var(--surface);
+  border: 1px solid var(--overview-border);
+  border-radius: var(--overview-radius);
+  padding: 0.75rem;
+  box-shadow: var(--overview-shadow);
+  gap: 0.5rem;
+  margin-top: 0.55rem;
+}
+.directory-information {
+  flex: 1;
+  min-width: 9rem;
+  display: grid;
+}
+.directory-information small,
+.module-rows small {
+  color: var(--overview-muted);
+  font-size: 0.77rem;
+}
+.app-shell .directory-history {
+  width: 100%;
+  margin: 0;
+  padding: 0 0.4rem;
+  background: transparent;
+  box-shadow: none;
+  border: 0;
+  border-top: 1px solid var(--overview-border);
+  border-radius: 0;
+}
+.app-shell .directory-history summary {
+  font-size: 0.82rem;
+  color: var(--overview-gold);
+}
+.module-rows {
+  display: grid;
+  gap: 0.3rem;
+  max-height: 25rem;
+  overflow: auto;
+}
+.module-rows > div {
+  padding: 0.5rem 0.65rem;
+  background: var(--overview-wash);
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+.module-rows span {
+  display: grid;
+}
+@media (min-width: 1100px) {
+  .workspace.module-shell.expanded {
+    grid-template-columns: 12.6rem minmax(0, 1fr);
+  }
+}
+@media (max-width: 1000px) {
+  .finance-module-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 767px) {
+  .app-shell.module-shell main {
+    padding-bottom: calc(5rem + env(safe-area-inset-bottom));
+  }
+  .app-shell .module-header {
+    margin-bottom: 0.65rem;
+  }
+  .module-metrics {
+    gap: 0.4rem;
+  }
+  .module-metrics > div {
+    padding: 0.5rem;
+  }
+  .field-grid,
+  .calendar-filters {
+    gap: 0.45rem;
+  }
+}
+@media (max-width: 360px) {
+  .field-grid,
+  .calendar-filters {
+    grid-template-columns: 1fr;
+  }
+  .app-shell .module-facts {
+    grid-template-columns: 1fr;
+  }
+  .app-shell .finance-module-grid .trend-row {
+    font-size: 0.67rem;
+  }
+}
+.app-shell .inventory-card,
+.app-shell .finance-record {
+  padding: 0.85rem;
+  border: 1px solid var(--overview-border);
+  border-radius: var(--overview-radius);
+  background: var(--surface);
+  margin: 0.6rem 0;
+}
+.app-shell .inventory-card h3 {
+  margin: 0 0 0.12rem;
+}
+.inventory-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  gap: 0.45rem;
+  margin-top: 0.55rem;
+}
+.app-shell .inventory-actions details {
+  flex: 1;
+  margin: 0;
+  padding: 0.4rem 0.7rem;
+}
+.app-shell .recipe-material[hidden] {
+  display: none;
+}
+.app-shell .category-trend {
+  grid-template-columns: minmax(5rem, 1fr) minmax(1rem, 2fr) auto;
+  margin: 0.6rem 0;
+}
+.forecast-status {
+  border-left: 3px solid #507566;
+  background: var(--overview-wash);
+  padding: 0.6rem;
+  border-radius: 6px;
+  margin: 0.4rem 0;
+}
+.forecast-status.amarelo {
+  border-color: #a77a21;
+}
+.forecast-status.vermelho {
+  border-color: #b34a4a;
+}
+.app-shell .interactive-calendar .calendar-day-head {
+  justify-content: space-between;
+  flex-wrap: nowrap;
+}
+.app-shell .interactive-calendar .calendar-day-head button {
+  background: transparent;
+  color: var(--overview-muted);
+  min-height: 38px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 0.25rem 0.4rem;
+}
+.app-shell
+  .interactive-calendar
+  .calendar-day-head
+  button[aria-pressed="true"] {
+  background: var(--overview-wash);
+  color: var(--overview-gold);
+  border-color: var(--overview-border);
+  font-weight: 750;
+}
+.app-shell
+  .interactive-calendar
+  .calendar-day-head
+  button:last-child:not(:first-child) {
+  background: var(--overview-wash);
+  color: var(--overview-gold);
+  min-width: 32px;
+}
+.app-shell .interactive-calendar .calendar-event {
+  font-size: 0.79rem;
+  padding: 0.4rem 0.5rem;
+  gap: 0.15rem;
+  background: var(--overview-wash);
+}
+.app-shell .interactive-calendar .calendar-event small {
+  color: var(--overview-muted);
+  line-height: 1.25;
+}
+.app-shell .interactive-calendar .calendar .section-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+}
+.app-shell .interactive-calendar .calendar h2 {
+  text-transform: capitalize;
+  margin-bottom: 0.25rem;
+}
+.app-shell .operation-panel > summary {
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--overview-gold);
+}
+.operation-panel > summary::after {
+  content: "+";
+  font-size: 1.2rem;
+}
+.operation-panel[open] > summary::after {
+  content: "−";
 }

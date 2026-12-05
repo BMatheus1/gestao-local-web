@@ -38,3 +38,24 @@ O roteiro comercial do Edge exercita login, menu, persistência, onboarding e os
 - Clientes, serviços e atendimentos têm lixeira com confirmação visual. O arquivamento utiliza as operações já existentes e preserva os vínculos históricos. O Financeiro e Vendas mantêm estornos e devoluções por operação.
 - O novo painel de atendimento reaproveita a revisão do registro e não introduz uma operação de remarcação. Arquivamento de produtos e despesas e cancelamento completo de vendas dependem de regras transacionais próprias. Categoria compartilhada e nome de exibição independente continuam fora desta entrega.
 - A revisão dispensa migrations. As capturas do Financeiro e da agenda no Playwright usam dados sintéticos. A origem comercial foi usada para validar a proteção de rota sem sessão. A validação com uma conta Google ou um aparelho físico depende de acesso específico.
+
+## Expansão da proposta aprovada
+
+| Área | Implementado nesta branch | Limites e validação |
+| --- | --- | --- |
+| Visão geral, navegação e temas | Composição de de9428a, quatro indicadores principais, gráfico, agenda semanal e preferências. Cabeçalho e superfícies compartilhados com os módulos. | O seletor de paleta, menu retrátil e navegação inferior usam o mesmo contrato de preferências. |
+| Agenda | Visões diária, semanal e mensal, filtros por serviço e status, horários livres na visão diária, painel de detalhes, remarcação, cancelamento, conclusão e arquivamento já permitidos. | Remarcação com formulário, verificação transacional e preservação dos recebimentos. Arrastar e soltar, profissionais e histórico detalhado de sinais seguem pendentes. |
+| Financeiro e planejamento | Gráfico de caixa da Visão geral, lançamentos por competência, despesas por categoria, períodos rápidos, filtros de contas, projeção com texto e exportação. | Projeção usa o cálculo existente. A evolução acumulada de saldo e a distribuição detalhada de recebíveis continuam pendentes. |
+| Clientes e Serviços | Telefone, origem, e-mail e histórico vinculado. Categorias de serviço, preço, duração, custo e ficha com busca de materiais. Edição e arquivamento acessíveis na lista. | WhatsApp exige ação explícita e número internacional brasileiro. Histórico usa o vínculo armazenado. |
+| Estoque | Resumo, pesquisa, filtro, histórico, marca, classificação, categoria, estoque mínimo, edição de cadastro e arquivamento sem saldo e sem referências. | Quantidade, custo histórico e movimentações seguem as operações existentes. Equipamento fica fora do consumo em atendimento. |
+| Vendas | Apresentação de custo histórico ajustado e lucro bruto, venda com itens pesquisáveis e ações existentes de recebimento, devolução e estorno. | Cancelamento integral de venda com reposição e ajuste de crédito em um único comando continua pendente. |
+| Configurações e onboarding | Nome de exibição separado, cor secundária, áreas, categorias compartilhadas, recorte com transparência opcional e ícones locais de 192 e 512 px. | O ícone PWA instalado segue o manifesto global. Renomear e arquivar categorias muda as sugestões. Registros históricos preservam o rótulo gravado. |
+| Acesso, sincronização e backup | Sessão por estabelecimento, filas, revisões, recibos, backup cifrado e rotas existentes. | Google OAuth e Drive conectado a conta real e aparelhos físicos ainda requerem homologação própria. |
+
+### Ordem de homologação e publicação
+
+1. Em um Supabase de teste autorizado, a partir das quatro migrations anteriores, aplicar `202612050001_reschedule.sql`, `202612050002_identity_and_directory.sql` e `202612050003_catalog_operations.sql`, nessa ordem.
+2. Usar um estabelecimento de teste para validar os papéis, os campos novos e uma consulta com sinal. Remarcar, verificar saldo e uma única entrada, tentar um horário ocupado e testar uma revisão antiga. Testar um item sem movimentação e uma despesa avulsa sem saldo pago. Operações com vínculos continuam protegidas.
+3. Com autorização para aplicar as migrations no ambiente comercial, repetir a validação de compatibilidade. Integrar à main somente após o banco aceitar os novos contratos. Conferir o commit em `/version.json`, a proteção das rotas e os fluxos básicos.
+
+Os SQLs são incrementais e foram exercitados em PostgreSQL local incorporado. Não foram executados no Supabase comercial. As capturas de revisão usam estabelecimentos e lançamentos fictícios no roteiro Playwright. `GL_EXPANSION_REVIEW=1` ativa as verificações e `GL_SCREENSHOTS` define o diretório das imagens.

@@ -8,13 +8,15 @@ export default function CloudCalendar({
   onAppointment,
 }: {
   records: Entity[];
-  create?: (date: string) => void;
+  create?: (date: string, time?: string) => void;
   onAppointment: (id: string) => void;
 }) {
   const [reference, setReference] = useState(today()),
     [view, setView] = useState(() =>
       matchMedia("(max-width: 767px)").matches ? "day" : "week",
     );
+  const [service, filterService] = useState(""),
+    [status, filterStatus] = useState("");
   const names = records.filter((r) => r.collection === "names");
   const indexes = new Map(names.map((r, i) => [r.id, i]));
   const bookings = records.filter(
@@ -23,7 +25,12 @@ export default function CloudCalendar({
       r.body?.start &&
       r.body.status !== "Arquivado",
   );
-  const appointments = bookings.map(({ body: b }, id) => ({
+  const filtered = bookings.filter(
+    (r) =>
+      (!service || r.body?.service === service) &&
+      (!status || r.body?.status === status),
+  );
+  const appointments = filtered.map(({ body: b }, id) => ({
     id,
     start: b!.start!,
     duration: b!.duration ?? 60,
@@ -46,8 +53,53 @@ export default function CloudCalendar({
         { reason: r.body!.description ?? null },
       ]),
   );
+  const freeSlots = Array.from(
+    { length: 20 },
+    (_, i) =>
+      `${String(8 + Math.floor(i / 2)).padStart(2, "0")}:${i % 2 ? "30" : "00"}`,
+  ).filter((time) => {
+    const start = new Date(reference + "T" + time).getTime();
+    return !bookings.some((r) => {
+      const b = r.body!;
+      const begins = new Date(b.start!).getTime();
+      return (
+        ["Agendado", "Confirmado", "Em atendimento"].includes(b.status ?? "") &&
+        start < begins + (b.duration ?? 60) * 60000 &&
+        start + 3600000 > begins
+      );
+    });
+  });
   return (
     <div className="interactive-calendar">
+      <div className="calendar-filters">
+        <label>
+          Serviço
+          <select
+            value={service}
+            onChange={(e) => filterService(e.target.value)}
+          >
+            <option value="">Todos os serviços</option>
+            {names
+              .filter((r) => r.body?.kind === "service")
+              .map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.body?.name}
+                </option>
+              ))}
+          </select>
+        </label>
+        <label>
+          Status
+          <select value={status} onChange={(e) => filterStatus(e.target.value)}>
+            <option value="">Todos os status</option>
+            {Array.from(
+              new Set(bookings.map((r) => r.body?.status).filter(Boolean)),
+            ).map((value) => (
+              <option key={value}>{value}</option>
+            ))}
+          </select>
+        </label>
+      </div>
       <AgendaCalendar
         reference={reference}
         onReference={setReference}
@@ -56,7 +108,7 @@ export default function CloudCalendar({
         blockedDays={blockedDays}
         name={(index) => names[index]?.body?.name ?? "Cadastro arquivado"}
         create={create}
-        edit={(a) => onAppointment(bookings[a.id].id)}
+        edit={(a) => onAppointment(filtered[a.id].id)}
         dayActions={
           <div
             className="segmented"
@@ -83,6 +135,27 @@ export default function CloudCalendar({
           </div>
         }
       />
+      {create && view === "day" && !blockedDays.has(reference) && (
+        <div className="slot-strip">
+          <strong>Horários livres · 60 min</strong>
+          <div>
+            {freeSlots.length ? (
+              freeSlots.map((time) => (
+                <button
+                  className="secondary"
+                  key={time}
+                  type="button"
+                  onClick={() => create(reference, time)}
+                >
+                  {time}
+                </button>
+              ))
+            ) : (
+              <p>Sem horários livres na faixa sugerida.</p>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

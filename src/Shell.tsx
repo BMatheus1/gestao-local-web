@@ -60,7 +60,7 @@ export default function Shell({
       className={
         "workspace app-shell " +
         (open ? "expanded" : "collapsed") +
-        (overview ? " overview-shell" : "")
+        (overview ? " overview-shell" : " module-shell")
       }
       style={colors}
       data-theme={theme ?? "light"}

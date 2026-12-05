@@ -1,3 +1,4 @@
+import OverviewCashChart, { offsetDate } from "./OverviewCashChart";
 import FinanceTrends from "./FinanceTrends";
 import { useState } from "react";
 import { money, today } from "./domain";
@@ -43,6 +44,7 @@ export function cloudReport(
     }
     if (
       collection === "bills" &&
+      b.status !== "Cancelado" &&
       !b.stockPurchase &&
       !b.item &&
       within(b.date ?? b.due)
@@ -195,6 +197,29 @@ export default function CloudReport({
     to,
     cash,
   );
+  const byCategory = new Map<string, number>();
+  for (const record of records) {
+    const b = record.body,
+      d = b?.date ?? b?.due;
+    if (
+      record.collection !== "bills" ||
+      !b ||
+      b.status === "Cancelado" ||
+      b.stockPurchase ||
+      b.item ||
+      !d ||
+      d < from ||
+      d > to
+    )
+      continue;
+    const label = b.category || "Sem categoria";
+    byCategory.set(label, (byCategory.get(label) ?? 0) + (b.amount ?? 0));
+  }
+  const expensesByCategory = [...byCategory].sort((a, b) => b[1] - a[1]);
+  const maxExpense = Math.max(
+    1,
+    ...expensesByCategory.map(([, value]) => value),
+  );
   async function download(fmt: "PDF" | "CSV" | "Excel") {
     try {
       const identity = records.find((r) => r.collection === "identity")?.body;
@@ -222,7 +247,7 @@ export default function CloudReport({
     }
   }
   return (
-    <details open>
+    <details open className="finance-report">
       <summary>Indicadores, fechamento e projeção</summary>
       <div className="report-filters">
         <label>
@@ -238,48 +263,101 @@ export default function CloudReport({
           <input type="date" value={to} onChange={(e) => end(e.target.value)} />
         </label>
       </div>
-      <div className="segmented report-period">
-        <button
-          type="button"
-          className="secondary"
-          onClick={() => {
-            start(now.slice(0, 7) + "-01");
-            end(now);
-          }}
-        >
-          Este mês
-        </button>
-        <button
-          type="button"
-          className="secondary"
-          onClick={() => {
-            const date = new Date(now + "T12:00:00Z");
-            date.setUTCDate(1);
-            date.setUTCMonth(date.getUTCMonth() - 2);
-            start(date.toISOString().slice(0, 10));
-            end(now);
-          }}
-        >
-          Últimos 3 meses
-        </button>
+      <div
+        className="segmented report-period"
+        role="group"
+        aria-label="Períodos rápidos"
+      >
+        {(
+          [
+            ["Hoje", now, now],
+            ["Últimos 7 dias", offsetDate(now, -6), now],
+            ["Este mês", now.slice(0, 7) + "-01", now],
+            [
+              "Mês anterior",
+              offsetDate(now.slice(0, 7) + "-01", -1).slice(0, 7) + "-01",
+              offsetDate(now.slice(0, 7) + "-01", -1),
+            ],
+            [
+              "Últimos 3 meses",
+              new Date(
+                Date.UTC(
+                  Number(now.slice(0, 4)),
+                  Number(now.slice(5, 7)) - 3,
+                  1,
+                ),
+              )
+                .toISOString()
+                .slice(0, 10),
+              now,
+            ],
+            ["Este ano", now.slice(0, 4) + "-01-01", now],
+          ] as const
+        ).map(([label, begin, finish]) => (
+          <button
+            key={label}
+            type="button"
+            className="secondary"
+            aria-pressed={from === begin && to === finish}
+            onClick={() => {
+              start(begin);
+              end(finish);
+            }}
+          >
+            {label}
+          </button>
+        ))}
       </div>
       {valid ? (
         <>
-          <FinanceTrends
-            series={financeSeries(records, from, to)}
-            receivable={obligations
-              .filter(
-                (o) => o.kind === "A receber" && o.date >= from && o.date <= to,
-              )
-              .reduce((s, o) => s + o.amount, 0)}
-            payable={
-              -obligations
+          <div className="finance-module-grid">
+            <OverviewCashChart
+              key={from + to}
+              records={records}
+              range={{ from, to }}
+            />
+            <FinanceTrends
+              series={financeSeries(records, from, to)}
+              receivable={obligations
                 .filter(
-                  (o) => o.kind === "A pagar" && o.date >= from && o.date <= to,
+                  (o) =>
+                    o.kind === "A receber" && o.date >= from && o.date <= to,
                 )
-                .reduce((s, o) => s + o.amount, 0)
-            }
-          />
+                .reduce((s, o) => s + o.amount, 0)}
+              payable={
+                -obligations
+                  .filter(
+                    (o) =>
+                      o.kind === "A pagar" && o.date >= from && o.date <= to,
+                  )
+                  .reduce((s, o) => s + o.amount, 0)
+              }
+            />
+          </div>
+          <section className="overview-card report-categories">
+            <div className="overview-card-head">
+              <div>
+                <h2>Despesas por categoria</h2>
+                <p>Competência no período</p>
+              </div>
+            </div>
+            {expensesByCategory.length ? (
+              expensesByCategory.map(([label, value]) => (
+                <div className="trend-row category-trend" key={label}>
+                  <span>{label}</span>
+                  <span className="trend-track">
+                    <span
+                      className="trend-fill expenses"
+                      style={{ width: (value / maxExpense) * 100 + "%" }}
+                    />
+                  </span>
+                  <strong>{money(value)}</strong>
+                </div>
+              ))
+            ) : (
+              <p className="empty-state">Nenhuma despesa nesse período.</p>
+            )}
+          </section>
           <details className="report-table">
             <summary>Detalhes e exportação</summary>
             <table>
@@ -296,9 +374,17 @@ export default function CloudReport({
               <>
                 <h3>Projeção a partir de hoje</h3>
                 {projection.map((p) => (
-                  <p key={p.date}>
+                  <p
+                    className={"forecast-status " + p.level.toLowerCase()}
+                    key={p.date}
+                  >
                     {p.date} · {money(p.projected)} · Cenário conservador{" "}
-                    {money(p.conservative)} · {p.level}
+                    {money(p.conservative)} ·{" "}
+                    {p.level === "Verde"
+                      ? "Saldo dentro da reserva"
+                      : p.level === "Amarelo"
+                        ? "Atenção à reserva"
+                        : "Risco de falta de caixa"}
                   </p>
                 ))}
               </>

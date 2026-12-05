@@ -11,9 +11,16 @@ export default function CloudRecipe({
   const services = records.filter(
     (r) => r.collection === "names" && r.body?.kind === "service",
   );
-  const items = records.filter((r) => r.collection === "items" && r.body);
+  const items = records.filter(
+    (r) =>
+      r.collection === "items" &&
+      r.body &&
+      r.body.state !== "archived" &&
+      !["Revenda", "Equipamento"].includes(r.body.use ?? ""),
+  );
   const [service, select] = useState<Entity>(),
     [status, notify] = useState("");
+  const [query, search] = useState("");
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!service) return;
@@ -58,12 +65,28 @@ export default function CloudRecipe({
       </label>
       {service && (
         <form key={service.id} onSubmit={save}>
+          <label>
+            Filtrar materiais
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => search(e.target.value)}
+            />
+          </label>
           {items.map((r) => {
             const qty = service.body?.pricing?.recipe.find(
               (l) => l.item === r.id,
             )?.quantity;
             return (
-              <label key={r.id}>
+              <label
+                key={r.id}
+                className="recipe-material"
+                hidden={
+                  !r.body?.name
+                    ?.toLocaleLowerCase("pt-BR")
+                    .includes(query.trim().toLocaleLowerCase("pt-BR"))
+                }
+              >
                 {r.body?.name} ({r.body?.unit ?? "un"})
                 <input
                   name={r.id}

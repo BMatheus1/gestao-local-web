@@ -78,7 +78,12 @@ export function themeStyle(
   ) as CSSProperties;
 }
 export function identityTheme(
-  identity?: { palette?: string; theme?: string; accent?: string } | null,
+  identity?: {
+    palette?: string;
+    theme?: string;
+    accent?: string;
+    secondary?: string;
+  } | null,
 ) {
   const preset = themes.find((t) => t.id === identity?.palette) ?? themes[0];
   const base =
@@ -92,6 +97,6 @@ export function identityTheme(
       (identity?.theme === "dark" && preset.id === "golden-white"
         ? base.primary
         : preset.primary),
-    secondary: preset.secondary,
+    secondary: identity?.secondary || preset.secondary,
   });
 }

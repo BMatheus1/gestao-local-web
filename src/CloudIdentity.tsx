@@ -31,6 +31,8 @@ export default function CloudIdentity({
   const original = decodePractice(current?.segment);
   const [draft, setDraft] = useState({
     name: current?.name ?? name,
+    displayName: current?.displayName ?? "",
+    secondary: current?.secondary ?? "",
     palette: current?.palette ?? "",
     theme: current?.theme ?? "light",
     accent: current?.accent ?? "",
@@ -61,6 +63,7 @@ export default function CloudIdentity({
       ...draft,
       segment,
       accent: draft.accent || undefined,
+      secondary: draft.secondary || undefined,
       logo: logo ?? undefined,
     });
     if (!parsed.success) {
@@ -77,6 +80,7 @@ export default function CloudIdentity({
           ...parsed.data,
           logo,
           accent: parsed.data.accent ?? preset.primary,
+          secondary: parsed.data.secondary ?? preset.secondary,
         },
       });
       changed();
@@ -106,7 +110,7 @@ export default function CloudIdentity({
         {logo && <img alt="Prévia do logo" src={logo} />}
         <div>
           <small>Prévia no painel</small>
-          <strong>{draft.name || "Gestão Local"}</strong>
+          <strong>{draft.displayName || draft.name || "Gestão Local"}</strong>
         </div>
       </div>
       <div
@@ -143,6 +147,17 @@ export default function CloudIdentity({
               maxLength={100}
               value={draft.name}
               onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+            />
+          </label>
+          <label>
+            Nome exibido no aplicativo
+            <input
+              maxLength={100}
+              value={draft.displayName}
+              onChange={(event) =>
+                setDraft({ ...draft, displayName: event.target.value })
+              }
+              placeholder="Mesmo nome do estabelecimento"
             />
           </label>
           <label>
@@ -234,7 +249,12 @@ export default function CloudIdentity({
             <select
               value={draft.palette}
               onChange={(e) =>
-                setDraft({ ...draft, palette: e.target.value, accent: "" })
+                setDraft({
+                  ...draft,
+                  palette: e.target.value,
+                  accent: "",
+                  secondary: "",
+                })
               }
             >
               <option value="">Padrão do tema</option>
@@ -255,6 +275,17 @@ export default function CloudIdentity({
             />
           </label>
           <label>
+            Cor secundária
+            <input
+              maxLength={7}
+              value={draft.secondary}
+              placeholder={preset.secondary}
+              onChange={(event) =>
+                setDraft({ ...draft, secondary: event.target.value })
+              }
+            />
+          </label>
+          <label>
             Seletor de cor
             <input
               type="color"
@@ -270,7 +301,13 @@ export default function CloudIdentity({
             type="button"
             variant="ghost"
             onClick={() =>
-              setDraft({ ...draft, palette: "", theme: "light", accent: "" })
+              setDraft({
+                ...draft,
+                palette: "",
+                theme: "light",
+                accent: "",
+                secondary: "",
+              })
             }
           >
             Restaurar tema padrão

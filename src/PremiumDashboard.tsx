@@ -130,6 +130,7 @@ export default function PremiumDashboard({
   const lowStock = valid.filter(
     (r) =>
       r.collection === "items" &&
+      r.body?.state !== "archived" &&
       ((r.body?.quantity ?? 0) === 0 ||
         (r.body?.minimum != null && (r.body.quantity ?? 0) < r.body.minimum)),
   );
@@ -157,7 +158,9 @@ export default function PremiumDashboard({
     ),
     money(
       sum(
-        valid.filter((r) => r.collection === "bills"),
+        valid.filter(
+          (r) => r.collection === "bills" && r.body?.status !== "Cancelado",
+        ),
         balance,
       ),
     ),

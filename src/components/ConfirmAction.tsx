@@ -7,10 +7,12 @@ export function ConfirmAction({
   title,
   description,
   action,
+  confirmLabel = "Arquivar",
 }: {
   title: string;
   description: string;
   action: () => Promise<void>;
+  confirmLabel?: string;
 }) {
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
@@ -62,7 +64,7 @@ export function ConfirmAction({
                 }
               }}
             >
-              {busy ? "Arquivando…" : "Arquivar"}
+              {busy ? "Aguarde…" : confirmLabel}
             </Button>
           </div>
           <p role="alert">{error}</p>

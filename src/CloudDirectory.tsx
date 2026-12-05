@@ -1,3 +1,7 @@
+import CategorySettings, { categoryOptions } from "./CategorySettings";
+import ModuleHeader from "./components/ModuleHeader";
+import { ShieldCheck, RefreshCw } from "lucide-react";
+import { cents, money, today } from "./domain";
 import { ConfirmAction } from "./components/ConfirmAction";
 import { Pencil } from "lucide-react";
 import PremiumDashboard from "./PremiumDashboard";
@@ -137,6 +141,7 @@ export default function CloudDirectory({
       f = new FormData(form);
     const kind = String(f.get("kind"));
     const base = edit?.body?.kind === kind ? edit : undefined;
+    const field = (key: string) => String(f.get(key) ?? "").trim();
     const name = String(f.get("name") ?? "").trim();
     if (!name) {
       notify("Informe o nome do cadastro.");
@@ -150,6 +155,18 @@ export default function CloudDirectory({
         body: {
           name,
           kind: kind === "service" ? "service" : "client",
+          ...(kind === "service"
+            ? {
+                category: field("category"),
+                duration: Number(field("duration")),
+                price: cents(field("price")),
+                cost: cents(field("cost")),
+              }
+            : {
+                phone: field("phone"),
+                email: field("email"),
+                origin: field("origin"),
+              }),
         },
       });
       form.reset();
@@ -165,7 +182,7 @@ export default function CloudDirectory({
   return (
     <Shell
       overview={page === "/"}
-      name={identity?.body?.name ?? name}
+      name={identity?.body?.displayName || identity?.body?.name || name}
       logo={identity?.body?.logo}
       profile={profile}
       sync={
@@ -186,18 +203,30 @@ export default function CloudDirectory({
       theme={identity?.body?.theme}
     >
       {page !== "/" && (
-        <h1>
-          {{
-            "/": identity?.body?.name ?? name,
-            "/clientes": "Clientes",
-            "/servicos": "Serviços",
-            "/agenda": "Agenda",
-            "/estoque": "Estoque",
-            "/financeiro": "Financeiro",
-            "/vendas": "Vendas",
-            "/configuracoes": "Configurações",
-          }[page] ?? "Página não encontrada"}
-        </h1>
+        <ModuleHeader
+          title={
+            {
+              "/agenda": "Agenda",
+              "/clientes": "Clientes",
+              "/servicos": "Serviços",
+              "/financeiro": "Financeiro",
+              "/estoque": "Estoque",
+              "/vendas": "Vendas",
+              "/configuracoes": "Configurações",
+            }[page] ?? "Página não encontrada"
+          }
+          description={
+            {
+              "/agenda": "Calendário, horários e atendimentos",
+              "/clientes": "Cadastros e histórico de atendimento",
+              "/servicos": "Catálogo, preços e fichas de materiais",
+              "/financeiro": "Caixa, contas e planejamento",
+              "/estoque": "Produtos, materiais e movimentações",
+              "/vendas": "Pedidos, recebimentos e devoluções",
+              "/configuracoes": "Identidade, conta e dados do estabelecimento",
+            }[page]
+          }
+        />
       )}
       {page === "/" && editable && !identity && identityChecked && (
         <CloudIdentity
@@ -210,15 +239,17 @@ export default function CloudDirectory({
       )}
       {page === "/" && (
         <PremiumDashboard
-          name={identity?.body?.name ?? name}
+          name={identity?.body?.displayName || identity?.body?.name || name}
           records={records}
           editable={editable}
           scope={user + ":" + workspace}
         />
       )}
       {page === "/configuracoes" && (
-        <details>
-          <summary>Conta, segurança e backup</summary>
+        <details className="settings-group">
+          <summary>
+            <ShieldCheck size={18} /> Conta, segurança e backup
+          </summary>
           {settings}
         </details>
       )}
@@ -229,6 +260,13 @@ export default function CloudDirectory({
           entity={identity}
           name={name}
           workspace={workspace}
+          db={db}
+          changed={() => refresh((t) => t + 1)}
+        />
+      )}
+      {editable && page === "/configuracoes" && identity?.body && (
+        <CategorySettings
+          identity={identity}
           db={db}
           changed={() => refresh((t) => t + 1)}
         />
@@ -272,6 +310,107 @@ export default function CloudDirectory({
               </label>
             )}
             <p role="status">{status.startsWith("Informe") ? status : ""}</p>
+            <details className="optional-fields">
+              <summary>
+                {kind === "service"
+                  ? "Categoria, preço e duração"
+                  : "Contato e origem"}
+              </summary>
+              {kind === "service" ? (
+                <div className="field-grid">
+                  <label>
+                    Categoria
+                    <input
+                      name="category"
+                      list="service-categories"
+                      maxLength={120}
+                      defaultValue={edit?.body?.category}
+                    />
+                  </label>
+                  <datalist id="service-categories">
+                    {categoryOptions(
+                      identity?.body?.catalog?.services ?? [],
+                    ).map((category) => (
+                      <option key={category} value={category} />
+                    ))}
+                  </datalist>
+                  <label>
+                    Duração em minutos
+                    <input
+                      type="number"
+                      name="duration"
+                      min={1}
+                      max={1440}
+                      defaultValue={edit?.body?.duration ?? 60}
+                    />
+                  </label>
+                  <label>
+                    Preço
+                    <input
+                      name="price"
+                      inputMode="decimal"
+                      defaultValue={((edit?.body?.price ?? 0) / 100)
+                        .toFixed(2)
+                        .replace(".", ",")}
+                    />
+                  </label>
+                  <label>
+                    Custo
+                    <input
+                      name="cost"
+                      inputMode="decimal"
+                      defaultValue={((edit?.body?.cost ?? 0) / 100)
+                        .toFixed(2)
+                        .replace(".", ",")}
+                    />
+                  </label>
+                </div>
+              ) : (
+                <div className="field-grid">
+                  <label>
+                    Telefone
+                    <input
+                      type="tel"
+                      name="phone"
+                      maxLength={60}
+                      defaultValue={edit?.body?.phone}
+                    />
+                  </label>
+                  <label>
+                    E-mail
+                    <input
+                      type="email"
+                      name="email"
+                      maxLength={120}
+                      defaultValue={edit?.body?.email}
+                    />
+                  </label>
+                  <label>
+                    Origem
+                    <input
+                      name="origin"
+                      maxLength={120}
+                      list="customer-origins"
+                      defaultValue={edit?.body?.origin}
+                    />
+                  </label>
+                  <datalist id="customer-origins">
+                    {[
+                      "Indicação",
+                      "Instagram",
+                      "WhatsApp",
+                      "Google",
+                      "Facebook",
+                      "TikTok",
+                      "Atendimento presencial",
+                      "Cliente recorrente",
+                    ].map((v) => (
+                      <option key={v} value={v} />
+                    ))}
+                  </datalist>
+                </div>
+              )}
+            </details>
             <button>Salvar cadastro</button>
           </fieldset>
         </form>
@@ -312,7 +451,26 @@ export default function CloudDirectory({
                   .join("")
                   .toUpperCase()}
               </span>
-              <strong>{r.body!.name}</strong>{" "}
+              <div className="directory-information">
+                <strong>{r.body!.name}</strong>
+                {kind === "service" ? (
+                  <small>
+                    {[
+                      r.body?.category,
+                      r.body?.duration && r.body.duration + " min",
+                      r.body?.price !== undefined ? money(r.body.price) : "",
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </small>
+                ) : (
+                  <small>
+                    {[r.body?.phone, r.body?.email, r.body?.origin]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </small>
+                )}
+              </div>
               {editable && (
                 <>
                   <button
@@ -342,6 +500,51 @@ export default function CloudDirectory({
                     }}
                   />
                 </>
+              )}
+              {kind === "client" && (
+                <details className="directory-history">
+                  <summary>Histórico e contato</summary>
+                  {r.body?.phone &&
+                    /^\+?55\d{10,11}$/.test(
+                      r.body.phone.replace(/[^\d+]/g, ""),
+                    ) && (
+                      <a
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        href={
+                          "https://wa.me/" + r.body.phone.replace(/\D/g, "")
+                        }
+                      >
+                        Abrir conversa no WhatsApp
+                      </a>
+                    )}
+                  {records
+                    .filter(
+                      (x) =>
+                        x.collection === "bookings" && x.body?.client === r.id,
+                    )
+                    .sort((a, b) =>
+                      (b.body?.start ?? "").localeCompare(a.body?.start ?? ""),
+                    )
+                    .slice(0, 8)
+                    .map((x) => (
+                      <div className="record-row" key={x.id}>
+                        <span>
+                          {x.body?.name} · {x.body?.start?.slice(0, 10)}
+                          {x.body?.start?.slice(0, 10) === today()
+                            ? " (hoje)"
+                            : ""}
+                        </span>
+                        <span>{x.body?.status}</span>
+                      </div>
+                    ))}
+                  {!records.some(
+                    (x) =>
+                      x.collection === "bookings" && x.body?.client === r.id,
+                  ) && (
+                    <p className="empty-state">Nenhum atendimento vinculado.</p>
+                  )}
+                </details>
               )}
             </article>
           ))}
@@ -379,6 +582,7 @@ export default function CloudDirectory({
           key={page}
           page={page}
           segment={identity?.body?.segment}
+          catalog={identity?.body?.catalog}
           records={records}
           db={db}
           editable={editable}
@@ -394,8 +598,10 @@ export default function CloudDirectory({
         />
       )}
       {page === "/configuracoes" && (
-        <details>
-          <summary>Dados e sincronização</summary>
+        <details className="settings-group">
+          <summary>
+            <RefreshCw size={18} /> Dados e sincronização
+          </summary>
           <p role="status">
             {status || "Sincronizando…"} · {pending.length} pendente(s)
           </p>

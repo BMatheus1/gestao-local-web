@@ -235,6 +235,32 @@ try {
               },
             ],
       });
+    if (url.pathname.endsWith("/rpc/gl_reschedule")) {
+      const args = route.request().postDataJSON();
+      const current = rows[active]
+        .filter((r) => r.collection === "bookings" && r.id === args.cmd.target)
+        .at(-1);
+      if (
+        args.w !== workspaces[active] ||
+        !current ||
+        current.revision !== args.cmd.expected
+      )
+        return route.fulfill({
+          status: 409,
+          json: { code: "40001", message: "Revisão divergente" },
+        });
+      const revision = rows[active].length + 1;
+      rows[active].push({
+        ...current,
+        revision,
+        body: {
+          ...current.body,
+          start: args.cmd.start,
+          duration: args.cmd.duration,
+        },
+      });
+      return route.fulfill({ json: revision });
+    }
     if (url.pathname.endsWith("/rpc/gl_edit")) {
       const a = route.request().postDataJSON();
       if (a.p_workspace !== workspaces[active] || active !== 1)
@@ -247,7 +273,17 @@ try {
         collection: a.p_collection,
         id: a.p_key,
         revision,
-        body: a.p_body,
+        body:
+          a.p_body === null
+            ? null
+            : {
+                ...rows[active]
+                  .filter(
+                    (r) => r.collection === a.p_collection && r.id === a.p_key,
+                  )
+                  .at(-1)?.body,
+                ...a.p_body,
+              },
       });
       return route.fulfill({ json: revision });
     }
@@ -509,6 +545,7 @@ try {
       ).toBeVisible();
       await page.getByRole("button", { name: "Mais", exact: true }).click();
       await page.getByRole("link", { name: "Estoque", exact: true }).click();
+      await page.getByText("Cadastro e compra", { exact: true }).click();
       await page
         .getByRole("button", { name: "Produto ou material", exact: true })
         .click();
@@ -596,6 +633,83 @@ try {
           path: join(shots, "financeiro-desktop.png"),
           animations: "disabled",
         });
+    }
+    if (i && process.env.GL_EXPANSION_REVIEW) {
+      await page.goto(base + "/agenda");
+      await page.getByRole("button", { name: "Mensal", exact: true }).click();
+      if (shots)
+        await page.screenshot({
+          path: join(shots, "agenda-mensal-desktop.png"),
+          animations: "disabled",
+        });
+      await page.getByRole("button", { name: "Semanal", exact: true }).click();
+      if (shots)
+        await page.screenshot({
+          path: join(shots, "agenda-semanal-desktop.png"),
+          animations: "disabled",
+        });
+      await page.locator(".calendar-event").first().click();
+      const appointment = page.getByRole("dialog", {
+        name: "Detalhes do atendimento",
+      });
+      await appointment
+        .getByText("Remarcar atendimento", { exact: true })
+        .click();
+      const newStart = date + "T15:00";
+      await appointment.getByLabel("Novo horário").fill(newStart);
+      await appointment
+        .getByRole("button", { name: "Salvar novo horário" })
+        .click();
+      await expect(appointment.getByText(/15:00–/)).toBeVisible();
+      await appointment
+        .getByRole("button", { name: "Fechar atendimento" })
+        .click();
+      for (const [path, title] of [
+        ["clientes", "Clientes"],
+        ["servicos", "Serviços"],
+        ["estoque", "Estoque"],
+        ["vendas", "Vendas"],
+        ["configuracoes", "Configurações"],
+      ]) {
+        await page.goto(base + "/" + path);
+        await expect(
+          page.getByRole("heading", { name: title, exact: true }),
+        ).toBeVisible();
+        for (const width of [320, 360, 390, 430, 768, 1024, 1366, 1920]) {
+          await page.setViewportSize({ width, height: 900 });
+          if (
+            await page.evaluate(
+              () => document.documentElement.scrollWidth > innerWidth + 1,
+            )
+          )
+            throw Error(title + " excedeu " + width + " px");
+          if (shots && [390, 1366].includes(width))
+            await page.screenshot({
+              path: join(
+                shots,
+                path + (width === 390 ? "-mobile.png" : "-desktop.png"),
+              ),
+              animations: "disabled",
+            });
+        }
+      }
+      await page
+        .getByText("Categorias compartilhadas", { exact: true })
+        .click();
+      await page
+        .getByLabel("Nome da categoria", { exact: true })
+        .fill("Cuidados faciais");
+      await page.getByRole("button", { name: "Adicionar categoria" }).click();
+      await expect(
+        page.getByText("Cuidados faciais", { exact: true }),
+      ).toBeVisible();
+      await page.reload();
+      await page
+        .getByText("Categorias compartilhadas", { exact: true })
+        .click();
+      await expect(
+        page.getByText("Cuidados faciais", { exact: true }),
+      ).toBeVisible();
     }
     await page.getByRole("button", { name: "Abrir menu da conta" }).click();
     await page.getByText("Sair ou trocar de conta").click();

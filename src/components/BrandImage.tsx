@@ -15,6 +15,7 @@ export default function BrandImage({
   const [zoom, setZoom] = useState(1),
     [x, setX] = useState(50),
     [y, setY] = useState(50);
+  const [transparent, setTransparency] = useState(false);
   const image = useRef<HTMLImageElement>(null);
   useEffect(
     () => () => {
@@ -53,8 +54,10 @@ export default function BrandImage({
       return;
     }
     const edge = Math.min(source.naturalWidth, source.naturalHeight) / zoom;
-    context.fillStyle = "#ffffff";
-    context.fillRect(0, 0, 384, 384);
+    if (!transparent) {
+      context.fillStyle = "#ffffff";
+      context.fillRect(0, 0, 384, 384);
+    }
     context.drawImage(
       source,
       ((source.naturalWidth - edge) * x) / 100,
@@ -66,10 +69,44 @@ export default function BrandImage({
       384,
       384,
     );
-    onChange(canvas.toDataURL("image/jpeg", 0.9));
+    const result = transparent
+      ? canvas.toDataURL("image/png")
+      : canvas.toDataURL("image/jpeg", 0.9);
+    if (result.length > 400000) {
+      setError(
+        "O PNG ficou grande demais. Desative o fundo transparente para otimizar como JPEG.",
+      );
+      return;
+    }
+    onChange(result);
     setSource("");
     setError("");
     close();
+  }
+  async function downloadIcon(size: number) {
+    if (!logo) return;
+    const icon = new Image();
+    icon.src = logo;
+    try {
+      await icon.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = size;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw Error();
+      const scale = Math.min(
+          size / icon.naturalWidth,
+          size / icon.naturalHeight,
+        ),
+        w = icon.naturalWidth * scale,
+        h = icon.naturalHeight * scale;
+      ctx.drawImage(icon, (size - w) / 2, (size - h) / 2, w, h);
+      const link = document.createElement("a");
+      link.href = canvas.toDataURL("image/png");
+      link.download = "gestao-local-icone-" + size + ".png";
+      link.click();
+    } catch {
+      setError("Não foi possível gerar o ícone.");
+    }
   }
   return (
     <div className="brand-image">
@@ -110,6 +147,14 @@ export default function BrandImage({
                     }}
                   />
                 </div>
+                <label className="switch-line">
+                  <input
+                    type="checkbox"
+                    checked={transparent}
+                    onChange={(e) => setTransparency(e.target.checked)}
+                  />
+                  Manter fundo transparente
+                </label>
                 <div className="crop-controls">
                   <label>
                     Zoom
@@ -157,6 +202,24 @@ export default function BrandImage({
           <Trash2 size={17} />
           Remover imagem
         </Button>
+      )}
+      {logo && (
+        <div className="module-actions">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => void downloadIcon(192)}
+          >
+            Ícone 192 px
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => void downloadIcon(512)}
+          >
+            Ícone 512 px
+          </Button>
+        </div>
       )}
       <p>
         A imagem aparece no cabeçalho e nos relatórios. O ícone da PWA instalada
