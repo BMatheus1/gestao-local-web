@@ -7,6 +7,7 @@ import { ConfirmAction } from "./components/ConfirmAction";
 import { practiceSuggestions } from "./aesthetics";
 import { ValuePicker } from "./components/ValuePicker";
 import { units } from "./suggestions";
+import { useCompactAgenda } from "./components/MobileAgenda";
 import CloudCalendar from "./CloudCalendar";
 import CloudProfessionals, { ProfessionalOptions } from "./CloudProfessionals";
 import CloudRecipe from "./CloudRecipe";
@@ -51,6 +52,8 @@ export default function CloudFinance({
     const now = today();
     return { from: now.slice(0, 7) + "-01", to: now };
   });
+  const mobileAgenda = useCompactAgenda() && page === "/agenda";
+  const [showHistory, setShowHistory] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
   const [recordId, setRecordId] = useState<string>();
@@ -277,7 +280,7 @@ export default function CloudFinance({
           </dl>
         )}
         {booking && editable && <div className="booking-actions">
-          {activeBooking && <ConfirmAction icon={CalendarX2} title="Desmarcar atendimento" triggerLabel="Desmarcar atendimento" confirmLabel="Confirmar desmarcação"
+          {activeBooking && <ConfirmAction icon={CalendarX2} title="Desmarcar atendimento" triggerLabel="Desmarcar atendimento" confirmLabel={mobileAgenda ? "Cancelar atendimento" : "Confirmar desmarcação"}
             description={`O horário será liberado e o atendimento ficará no histórico como cancelado. ${paid ? `O valor recebido de ${money(paid)} ficará como crédito. Para devolver, registre o estorno no atendimento.` : "A previsão de recebimento será retirada."}`}
             action={() => changeStatus("Cancelado")} />}
           {activeBooking && r.body?.status === "Agendado" && <button className="secondary" onClick={() => changeStatus("Confirmado").catch(err => notify(String(err)))}><CalendarCheck2 size={17}/>Confirmar</button>}
@@ -700,6 +703,7 @@ export default function CloudFinance({
 
         {page === "/agenda" && (
           <CloudCalendar
+            compact={mobileAgenda}
             records={records}
             onAppointment={setAppointment}
             moveAppointment={editable ? (id, proposed) => {
@@ -713,7 +717,7 @@ export default function CloudFinance({
                     setStart(date + "T" + time);
                     setNewProfessional(professional);
                     setFormOpen(true);
-                    requestAnimationFrame(() =>
+                    if (!mobileAgenda) requestAnimationFrame(() =>
                       document.getElementById("cloud-start")?.focus(),
                     );
                   }
@@ -1119,7 +1123,7 @@ export default function CloudFinance({
           </details>
         )}
         {(page === "/agenda" || page === "/vendas" || (page === "/financeiro" && ["contas","receber","pagar"].includes(financeView))) && (
-          <h3>
+          mobileAgenda ? <button type="button" className="secondary ma-history" aria-expanded={showHistory} onClick={() => setShowHistory(!showHistory)}><History size={17}/>Histórico de atendimentos<ChevronRight size={16}/></button> : <h3>
             {page === "/agenda"
               ? "Histórico de atendimentos"
               : page === "/vendas"
@@ -1155,7 +1159,7 @@ export default function CloudFinance({
           .filter(
             (r) =>
               (page === "/financeiro" && (financeView === "contas" || (financeView === "receber" && r.collection !== "bills") || (financeView === "pagar" && r.collection === "bills"))) ||
-              (page === "/agenda" && r.collection === "bookings") ||
+              (page === "/agenda" && (!mobileAgenda || showHistory) && r.collection === "bookings") ||
               (page === "/vendas" && r.collection === "sales"),
           )
           .filter(

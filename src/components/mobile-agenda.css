@@ -1,0 +1,131 @@
+/* The calendar owns this layout only while its compact composition is mounted. */
+.app-shell main:has(.mobile-agenda) .module-header,
+.app-shell main:has(.mobile-agenda) .operation-toolbar { display: none; }
+.app-shell .module-workspace:has(.mobile-agenda) {
+  padding: 0; border: 0; box-shadow: none; background: transparent; min-width: 0;
+}
+.app-shell .mobile-agenda {
+  --ma-rule: color-mix(in srgb, var(--ink) 12%, var(--surface));
+  width: 100%; max-width: 48rem; margin-inline: auto; color: var(--ink);
+}
+.mobile-agenda svg { flex: none; stroke-width: 1.6; }
+.app-shell .mobile-agenda :is(h1,h2,p) { margin: 0; }
+.app-shell .mobile-agenda h1 { font-size: clamp(1.55rem,5vw,2rem); letter-spacing: -.045em; line-height: 1.12; font-weight: 550; }
+.app-shell .mobile-agenda h2 { font: inherit; font-size: 1rem; font-weight: 600; line-height: 1.35; }
+.app-shell .mobile-agenda button {
+  display: inline-flex; align-items: center; justify-content: center; gap: .32rem;
+  padding: 0 .5rem; min-width: 0; min-height: 44px; font: inherit; font-size: .86rem;
+  font-weight: 500; line-height: 1.3; color: var(--ink); background: transparent;
+  border: 0; box-shadow: none; border-radius: .65rem; cursor: pointer; touch-action: manipulation;
+}
+.app-shell .mobile-agenda button:disabled { opacity: .55; cursor: default; }
+.mobile-agenda :is(button,input,select):focus-visible,.mobile-agenda .ma-month:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ma-heading,.ma-period,.ma-controls,.ma-group-title { display: flex; align-items: center; justify-content: space-between; gap: .4rem; }
+.ma-heading { padding-block: .15rem .85rem; }
+.app-shell .mobile-agenda .ma-primary { background: var(--accent); color: var(--theme-onAccent); padding-inline: .85rem; border-radius: .8rem; }
+.ma-period { border-top: 1px solid var(--ma-rule); padding-block: .35rem; }
+.app-shell .mobile-agenda .ma-month {
+  position: relative; display: flex; align-items: center; gap: .35rem; min-width: 0;
+  min-height: 44px; margin: 0; font-size: .92rem; font-weight: 550; line-height: 1.25;
+}
+.ma-month > svg { color: var(--accent); }
+.ma-month > span::first-letter,.ma-group-title h2::first-letter { text-transform: uppercase; }
+.app-shell .ma-month input { position: absolute; inset: 0; width: 100%; height: 100%; min-width: 0; opacity: 0; cursor: pointer; }
+.ma-nav { display: flex; align-items: center; }
+.app-shell .mobile-agenda .ma-nav button { min-width: 36px; padding: 0 .25rem; color: var(--accent); }
+.ma-controls { gap: .55rem; }
+.ma-segments { flex: 1; display: grid; grid-template-columns: repeat(3,1fr); background: color-mix(in srgb,var(--ink) 5%,var(--surface)); padding: 3px; border-radius: .85rem; }
+.app-shell .mobile-agenda .ma-segments button { color: var(--muted); }
+.app-shell .mobile-agenda .ma-segments button[aria-pressed=true] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 4px #0002; }
+.app-shell .mobile-agenda .ma-filter { width: 44px; position: relative; border: 1px solid var(--ma-rule); background: var(--surface); }
+.ma-filter b { position: absolute; top: 1px; right: 2px; color: var(--accent); font-size: .65rem; }
+.app-shell .mobile-agenda .calendar-filters { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,12rem),1fr)); padding-block: .8rem; }
+.mobile-agenda .calendar-filters select { width: 100%; min-width: 0; }
+.ma-week,.ma-month-grid { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 2px; border-bottom: 1px solid var(--ma-rule); margin: .75rem 0 0; padding: 0 0 .65rem; }
+.app-shell .mobile-agenda .ma-date { position: relative; flex-direction: column; gap: 0; min-height: 46px; padding: 2px 0; line-height: 1.23; font-size: 1rem; font-variant-numeric: tabular-nums; }
+.ma-date small,.ma-month-grid > small { color: var(--muted); font-size: .7rem; text-align: center; }
+.ma-month-grid > small { padding: .35rem 0; }
+.app-shell .mobile-agenda .ma-date[aria-current=date] span { color: var(--accent); font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
+.app-shell .mobile-agenda .ma-date[data-outside=true] { color: var(--muted); }
+.app-shell .mobile-agenda .ma-date[aria-pressed=true] { background: var(--accent-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb,var(--accent) 48%,transparent); color: var(--accent); }
+.ma-date i { height: 4px; width: 4px; margin-top: 3px; border-radius: 50%; }
+.ma-date i[data-event=true] { background: var(--accent); }
+.ma-group { padding-block: .85rem .35rem; scroll-margin-top: 4.5rem; }
+.ma-group-title { justify-content: flex-start; margin-bottom: .45rem; flex-wrap: wrap; }
+.ma-group-title > span,.ma-slots > small { font-size: .75rem; color: var(--muted); }
+.ma-group-title > span { margin-left: auto; }
+.app-shell .mobile-agenda .ma-icon { width: 44px; color: var(--accent); }
+.app-shell .mobile-agenda .ma-event { display: grid; grid-template-columns: 3rem minmax(0,1fr) 1rem; text-align: start; width: 100%; gap: .65rem; padding: .37rem .15rem; }
+.ma-time { align-self: start; padding-top: .56rem; font-variant-numeric: tabular-nums; font-size: .88rem; }
+.ma-time small { display: block; color: var(--muted); margin-top: .2rem; font-size: .69rem; }
+.ma-event > svg { color: var(--muted); }
+.ma-event-body {
+  --event-color: var(--accent);
+  display: grid; gap: .15rem; padding: .62rem .7rem; border-radius: .65rem;
+  background: color-mix(in srgb,var(--event-color) 9%,var(--surface)); overflow-wrap: anywhere;
+}
+.ma-event-body[data-status="Confirmado"] { --event-color: #608878; }
+.ma-event-body[data-status="Concluído"] { --event-color: #8b7ea7; }
+.ma-event-body[data-status="Cancelado"] { --event-color: #ad7881; }
+.ma-event-body strong { font-weight: 600; font-size: .93rem; }
+.ma-event-body > span { color: var(--muted); font-size: .79rem; }
+.ma-event-body small { display: flex; align-items: center; gap: .3rem; margin-top: .13rem; color: var(--ink); font-size: .69rem; }
+.ma-event-body small::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--event-color); }
+.app-shell .mobile-agenda .ma-empty,.app-shell .mobile-agenda .ma-notice { display: flex; align-items: center; gap: .5rem; color: var(--muted); font-size: .83rem; padding-block: .5rem; }
+.ma-slots { border-top: 1px solid var(--ma-rule); padding: .9rem 0 1.1rem; margin-top: .5rem; }
+.ma-slots h2 { display: flex; align-items: center; gap: .42rem; }
+.ma-slots h2 svg { color: var(--accent); }
+.ma-slots > div { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .65rem; }
+.app-shell .mobile-agenda .ma-slots button { border: 1px solid var(--ma-rule); background: var(--surface); padding-inline: .8rem; }
+.app-shell .mobile-agenda .ma-slots button[aria-expanded] { border-color: transparent; background: transparent; color: var(--accent); }
+.app-shell .ma-history { display: flex; gap: .55rem; align-items: center; width: 100%; min-height: 44px; text-align: left; margin-block: .7rem; }
+.ma-history svg:last-child { margin-left: auto; }
+.ma-history[aria-expanded=true] svg:last-child { transform: rotate(90deg); }
+.app-shell .module-workspace:has(.mobile-agenda) .work-panel {
+  inset: auto 0 var(--agenda-keyboard,0px); width: min(100%, 42rem); max-width: 100%; height: auto; min-height: 0;
+  max-height: min(92dvh,calc(var(--agenda-viewport,100dvh) - 8px)); margin: 0 auto; box-sizing: border-box;
+  padding: .45rem clamp(.85rem,4vw,1.35rem) max(1rem,env(safe-area-inset-bottom)); overflow: auto; overscroll-behavior: contain;
+  border: 1px solid var(--line); border-radius: 1.25rem 1.25rem 0 0; scroll-padding-block: 3.75rem 1rem;
+}
+.app-shell .module-workspace:has(.mobile-agenda) .work-panel::before { content: ""; display: block; width: 2rem; height: 4px; border-radius: 4px; margin: 0 auto .25rem; background: var(--line); }
+.app-shell .module-workspace:has(.mobile-agenda) .sheet-title { margin: 0; top: -.45rem; min-height: 44px; }
+.app-shell .module-workspace:has(.mobile-agenda) .sheet-title h2 { font-size: 1.06rem; }
+.app-shell .module-workspace:has(.mobile-agenda) .work-panel :is(input,textarea,select) { max-width: 100%; min-width: 0; font-size: 16px; }
+.app-shell .module-workspace:has(.mobile-agenda) .appointment-sheet .finance-record { border: 0; padding: .8rem 0; box-shadow: none; overflow-wrap: anywhere; }
+.app-shell .module-workspace:has(.mobile-agenda) .module-facts { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .75rem; margin: .8rem 0; }
+.app-shell .module-workspace:has(.mobile-agenda) .module-facts div { min-width: 0; }
+.app-shell .module-workspace:has(.mobile-agenda) .booking-actions { display: flex; flex-wrap: wrap; }
+.app-shell .module-workspace:has(.mobile-agenda) .appointment-sheet :is(summary,button) { min-height: 44px; white-space: normal; }
+@media (prefers-reduced-motion:no-preference) {
+  .mobile-agenda button { transition: color .15s, background-color .15s, box-shadow .15s; }
+  .app-shell .module-workspace:has(.mobile-agenda) .work-panel[open] { animation: ma-rise .16s ease-out; }
+  @keyframes ma-rise { from { transform: translateY(12px); opacity: .75; } }
+}
+
+.app-shell .mobile-agenda :is(.ma-date,.ma-segments button) { width: 100%; justify-self: stretch; }
+.app-shell .mobile-agenda .ma-nav button { min-width: 44px; }
+.app-shell .mobile-agenda .ma-group-title { display: grid; grid-template-columns: minmax(0,1fr) auto auto; gap: .3rem; }
+.app-shell .mobile-agenda .ma-group-title h2 { text-wrap: balance; }
+.app-shell .mobile-agenda .ma-group-title .ma-icon { justify-self: end; }
+.app-shell .mobile-agenda .ma-week { gap: 1px; }
+@media (min-width:768px) {
+  .workspace.app-shell:has(.mobile-agenda) { grid-template-columns: minmax(0,1fr); }
+  .workspace.app-shell:has(.mobile-agenda) .desktop-nav { display: none; }
+  .workspace.app-shell:has(.mobile-agenda) main { padding-bottom: calc(5rem + env(safe-area-inset-bottom)); }
+  .workspace.app-shell:has(.mobile-agenda) .mobile-nav {
+    display: grid; position: fixed; inset: auto 0 0; margin: 0; grid-template-columns: repeat(5,minmax(0,1fr));
+    background: var(--surface); border-top: 1px solid var(--line); z-index: 5;
+    padding: .2rem max(.5rem,env(safe-area-inset-right)) max(.2rem,env(safe-area-inset-bottom)) max(.5rem,env(safe-area-inset-left));
+  }
+  .workspace.app-shell:has(.mobile-agenda) .mobile-nav :is(a,button) {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .15rem;
+    min-height: 44px; padding: .1rem; color: var(--muted); background: transparent; font-size: .7rem;
+  }
+  .workspace.app-shell:has(.mobile-agenda) .mobile-nav a.active { color: var(--accent); background: var(--accent-soft); }
+}
+@media (min-width:600px) and (orientation:landscape) and (max-height:500px) {
+  .app-shell .mobile-agenda { display: grid; max-width: none; grid-template-columns: minmax(15rem,.9fr) minmax(0,1.2fr); column-gap: 1.35rem; }
+  .ma-heading { grid-column: 1/-1; }
+  .ma-agenda-list { min-width: 0; }
+  .ma-agenda-list > .ma-group:first-child { padding-top: .4rem; }
+}

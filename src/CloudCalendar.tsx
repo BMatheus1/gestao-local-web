@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { AgendaCalendar, calendarRange } from "./components/AgendaCalendar";
+import { MobileAgenda } from "./components/MobileAgenda";
 import { offsetDate } from "./OverviewCashChart";
 import { today } from "./domain";
 import type { Entity } from "./cloud-sync";
@@ -7,17 +8,17 @@ export default function CloudCalendar({
   records,
   create,
   onAppointment,
+  compact,
   moveAppointment,
 }: {
+  compact: boolean;
   records: Entity[];
   create?: (date: string, time?: string, professional?: string) => void;
   onAppointment: (id: string) => void;
   moveAppointment?: (id: string, start: string) => void;
 }) {
   const [reference, setReference] = useState(today()),
-    [view, setView] = useState(() =>
-      matchMedia("(max-width: 767px)").matches ? "day" : "week",
-    );
+    [view, setView] = useState("week");
   const weekStart = calendarRange(reference, "week").from;
   const week = Array.from({ length: 7 }, (_, i) => offsetDate(weekStart, i));
   const [service, filterService] = useState(""),
@@ -43,8 +44,8 @@ export default function CloudCalendar({
   const appointments = filtered.map(({ body: b, id: calendarId }, id) => ({
     id,
     calendarId,
-    clientLabel: names[indexes.get(b!.client ?? "") ?? -1]?.body?.name ?? b!.name,
-    serviceLabel: names[indexes.get(b!.service ?? "") ?? -1]?.body?.name ?? "",
+    clientLabel: names[indexes.get(b!.client ?? "") ?? -1]?.body?.name ?? (compact ? undefined : b!.name),
+    serviceLabel: names[indexes.get(b!.service ?? "") ?? -1]?.body?.name ?? (compact ? b!.name : ""),
     start: b!.start!,
     duration: b!.duration ?? 60,
     price: b!.amount ?? 0,
@@ -66,12 +67,12 @@ export default function CloudCalendar({
         { reason: r.body!.description ?? null },
       ]),
   );
-  const freeSlots = Array.from(
+  const availableSlots = (day: string) => Array.from(
     { length: 20 },
     (_, i) =>
       `${String(8 + Math.floor(i / 2)).padStart(2, "0")}:${i % 2 ? "30" : "00"}`,
   ).filter((time) => {
-    const start = new Date(reference + "T" + time).getTime();
+    const start = new Date(day + "T" + time).getTime();
     return !bookings.some((r) => {
       const b = r.body!;
       const begins = new Date(b.start!).getTime();
@@ -83,8 +84,8 @@ export default function CloudCalendar({
       );
     });
   });
-  return (
-    <div className="interactive-calendar">
+  const freeSlots = availableSlots(reference);
+  const filters = (
       <div className="calendar-filters">
         <label>
           Serviço
@@ -124,6 +125,15 @@ export default function CloudCalendar({
           </label>
         )}
       </div>
+  );
+  if (compact) return <MobileAgenda reference={reference} select={setReference} appointments={appointments}
+    blockedDays={blockedDays} filters={filters} activeFilters={[service, status, professional].filter(Boolean).length}
+    edit={onAppointment} freeSlots={freeSlots}
+    slotProfessional={activeProfessionals.length ? professionals.find(r => r.id === selectedProfessional)?.body?.name ?? "Sem profissional" : undefined}
+    create={create && (!professional || professional === "-" || selectedProfessional) ? (date,time) => create(date,time ?? availableSlots(date)[0],selectedProfessional) : undefined}
+  />;
+  return (
+    <div className="interactive-calendar">{filters}
       {view === "day" && <div className="agenda-week-strip" role="group" aria-label="Selecionar dia da semana">
         {week.map((day) => <button type="button" key={day} aria-pressed={day === reference} className="secondary" onClick={() => setReference(day)}>
           <span>{new Date(day + "T12:00:00").toLocaleDateString("pt-BR", { weekday: "short" })}</span>

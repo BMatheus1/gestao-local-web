@@ -6,7 +6,7 @@ import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { join, dirname, basename } from "node:path";
 import { once } from "node:events";
 import { randomUUID } from "node:crypto";
-const port = 46383,
+const port = process.env.GL_MOBILE_AGENDA_REVIEW ? 46384 : 46383,
   base = "http://127.0.0.1:" + port;
 const temp = realpathSync(tmpdir()),
   output = mkdtempSync(join(temp, "gestao-local-cloud-test-"));
@@ -186,6 +186,10 @@ try {
       { collection: "names", id: service, revision: data.length + 2, body: { kind: "service", name: "Hidratação" } },
     );
   }
+  if (process.env.GL_MOBILE_AGENDA_REVIEW) {
+    const { seedAgenda } = await import("./verify-mobile-agenda.mjs");
+    seedAgenda(rows[1]);
+  }
   await ctx.routeWebSocket("**/realtime/**", (socket) => {
     socket.close();
   });
@@ -254,6 +258,14 @@ try {
       const revision = rows[active].length + 1;
       if (cmd.action === "register" && cmd.kind === "professional") {
         rows[active].push({ collection: "register", id: cmd.target, revision, body: cmd });
+      } else if (cmd.action === "booking") {
+        rows[active].push({collection:"bookings", id:cmd.target, revision, body:{...cmd, status:"Confirmado", paid:0}});
+      } else if (["bookingEdit","payment"].includes(cmd.action)) {
+        const booking = rows[active].findLast(r => r.collection === "bookings" && r.id === cmd.target);
+        if (!booking?.body || booking.revision !== cmd.expected) return route.fulfill({status:409,json:{code:"40001"}});
+        const patch = cmd.action === "payment" ? {paid:booking.body.paid + cmd.amount} : {name:cmd.name,notes:cmd.notes};
+        rows[active].push({...booking,revision,body:{...booking.body,...patch}});
+        if (cmd.action === "payment") rows[active].push({collection:"entries",id:op,revision:revision+1,body:{source:"bookings",origin:cmd.target,date:cmd.date,amount:cmd.amount}});
       } else if (cmd.action === "status" || cmd.action === "bookingDelete") {
         const booking = rows[active].filter(r => r.collection === "bookings" && r.id === cmd.target).at(-1);
         if (!booking || booking.revision !== cmd.expected) return route.fulfill({status:409,json:{code:"40001",message:"Conflito de revisão"}});
@@ -384,6 +396,22 @@ try {
     await expect(
       page.getByRole("button", { name: "Registrar operação" }),
     ).toHaveCount(0);
+    if (process.env.GL_MOBILE_AGENDA_REVIEW && !i) {
+      await page.setViewportSize({width:360,height:800});
+      await page.goto(base + "/agenda");
+      await expect(page.locator(".ma-empty")).toContainText("Nenhum atendimento");
+      await expect(page.locator(".ma-date i[data-event=true]")).toHaveCount(0);
+      await expect(page.getByRole("button",{name:"Novo atendimento"})).toHaveCount(0);
+      if (shots) await page.screenshot({path:join(shots,"agenda-sem-registros.png")});
+      await page.getByRole("button",{name:"Abrir menu da conta"}).click();
+      await page.getByRole("dialog",{name:"Minha conta"}).getByText("Sair da conta").click();
+      await expect(page.getByRole("heading",{name:"Entrar"})).toBeVisible();
+      continue;
+    }
+    if (process.env.GL_MOBILE_AGENDA_REVIEW) {
+      await (await import("./verify-mobile-agenda.mjs")).reviewAgenda(page,base,shots);
+      break;
+    }
     await page.setViewportSize({ width: i ? 390 : 1280, height: 844 });
     await page.getByRole("link", { name: "Clientes", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Clientes" })).toBeVisible();
@@ -663,8 +691,8 @@ try {
         .click();
       await expect(page.getByText("Atendimento personalizado", { exact: true })).toHaveCount(0);
       await page.getByRole("link", { name: "Agenda", exact: true }).click();
-      await expect(page.locator(".calendar")).toBeVisible();
-      const sample = process.env.GL_EXPANSION_REVIEW ? page.locator(".calendar-event").filter({hasText:"Marina de teste"}) : page.locator(".calendar-event");
+      await expect(page.locator(".mobile-agenda")).toBeVisible();
+      const sample = process.env.GL_EXPANSION_REVIEW ? page.locator(".ma-event").filter({hasText:"Marina de teste"}) : page.locator(".ma-event");
       await sample.first().click();
       await expect(
         page.getByRole("dialog", { name: "Detalhes do atendimento" }),
@@ -875,7 +903,7 @@ try {
       0,
     );
   }
-  console.log(
+  if (!process.env.GL_MOBILE_AGENDA_REVIEW) console.log(
     "Edge · autenticação simulada, sessão persistente, logout, leitor, recarga offline e troca de conta aprovados.",
   );
 } finally {
