@@ -374,6 +374,22 @@ try {
       return box.left < parent.left-1 || box.right > parent.right+1 || button.scrollWidth > button.clientWidth+1;
     }));
     if (bad) throw Error("Contorno ou conteúdo fora do formulário de login a "+width+" px");
+    const fieldGaps = await page.locator(".auth-card").evaluate(card => {
+      const email = card.querySelector('input[name="email"]');
+      const passwordLabel = card.querySelector('label[for="auth-pass"]');
+      const passwordField = card.querySelector(".pass-field");
+      const emailLabel = document.createRange();
+      emailLabel.selectNode(email.parentElement.firstChild);
+      return [
+        email.getBoundingClientRect().top - emailLabel.getBoundingClientRect().bottom,
+        passwordField.getBoundingClientRect().top - (() => {
+          const text = document.createRange();
+          text.selectNodeContents(passwordLabel);
+          return text.getBoundingClientRect().bottom;
+        })(),
+      ];
+    });
+    expect(fieldGaps[0], "Espaço dos rótulos a " + width + " px").toBeCloseTo(fieldGaps[1], 1);
     if (shots && width === "390") await page.screenshot({path:join(shots,"login-mobile.png")});
   }
   await page.setViewportSize({width:1280,height:844});

@@ -355,7 +355,7 @@ export default function CloudApp() {
                     />
                   </label>
                 )}
-                <div>
+                <div className="auth-password">
                   <label htmlFor="auth-pass">Senha</label>
                   <div className="pass-field">
                     <input
