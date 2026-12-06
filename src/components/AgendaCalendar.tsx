@@ -2,7 +2,7 @@ import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Button } from "./ui/button";
 import { today, type Appointment } from "../domain";
-type CalendarAppointment = Appointment & { calendarId?: string };
+type CalendarAppointment = Appointment & { calendarId?: string; clientLabel?: string; serviceLabel?: string };
 const calendarId = (a: CalendarAppointment) => a.calendarId ?? String(a.id);
 const canMove = (a: CalendarAppointment) => ["Agendado", "Confirmado"].includes(a.status);
 const key = (d: Date) =>
@@ -111,7 +111,7 @@ export function AgendaCalendar({
         </div>
       </div>
       {dayActions}
-      <div className={`calendar-grid ${view === "day" ? "calendar-day" : ""}`}>
+      <div className={`calendar-grid calendar-${view}`}>
         {days.map((d) => {
           const date = key(d);
           const blocked = blockedDays.get(date);
@@ -177,6 +177,7 @@ export function AgendaCalendar({
                   Sem atendimento
                 </small>
               )}
+              <div className="calendar-event-list">
               {list
                 .filter(
                   (a) =>
@@ -188,6 +189,8 @@ export function AgendaCalendar({
                   <button
                     className="calendar-event"
                     key={calendarId(a)}
+                    data-status={a.status}
+                    title={(a.clientLabel ?? name(a.client_id)) + " · " + a.status}
                     draggable={Boolean(moveAppointment && view !== "day" && canMove(a))}
                     onDragStart={(e) => {
                       e.dataTransfer.effectAllowed = "move";
@@ -201,14 +204,15 @@ export function AgendaCalendar({
                     onClick={() => edit(a)}
                   >
                     <strong>
-                      {a.start.slice(11)} · {name(a.client_id)}
+                      {a.start.slice(11, 16)} · {a.clientLabel ?? name(a.client_id)}
                     </strong>
                     <small>
-                      {name(a.service_id)} · {a.status}
+                      {[a.serviceLabel ?? name(a.service_id), a.status].filter(Boolean).join(" · ")}
                       {professionalName?.(a) && <> · {professionalName(a)}</>}
                     </small>
                   </button>
                 ))}
+              </div>
             </div>
           );
         })}

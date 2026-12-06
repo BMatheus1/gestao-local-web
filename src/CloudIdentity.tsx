@@ -19,6 +19,7 @@ export default function CloudIdentity({
   changed,
   name,
   onboarding = false,
+  section,
 }: {
   entity?: Entity;
   workspace: string;
@@ -26,6 +27,7 @@ export default function CloudIdentity({
   changed: () => void;
   name: string;
   onboarding?: boolean;
+  section?: "business" | "practice" | "appearance";
 }) {
   const current = entity?.body;
   const original = decodePractice(current?.segment);
@@ -42,7 +44,8 @@ export default function CloudIdentity({
     [busy, setBusy] = useState(false);
   const [practice, setPractice] = useState(original),
     [custom, setCustom] = useState(Boolean(original.custom));
-  const [stage, setStage] = useState("business");
+  const [step, setStage] = useState("business");
+  const stage = section ?? step;
   const preset =
     themes.find((t) => t.id === draft.palette) ??
     themes[draft.theme === "dark" ? 1 : 0];
@@ -100,20 +103,16 @@ export default function CloudIdentity({
     });
   }
   return (
-    <details className="identity-editor" open={onboarding || undefined}>
-      <summary>
-        {onboarding
-          ? "Configurar meu espaço"
-          : "Estabelecimento, aparência e sugestões"}
-      </summary>
-      <div className="identity-preview" style={identityTheme(draft)}>
+    <section className="identity-editor" aria-label="Identidade do estabelecimento">
+      {onboarding && <h2>Configurar meu espaço</h2>}
+      <div className="identity-preview" hidden={stage !== "appearance"} style={identityTheme(draft)}>
         {logo && <img alt="Prévia do logo" src={logo} />}
         <div>
           <small>Prévia no painel</small>
           <strong>{draft.displayName || draft.name || "Gestão Local"}</strong>
         </div>
       </div>
-      <div
+      {!section && <div
         className="segmented identity-steps"
         role="group"
         aria-label="Configuração do espaço"
@@ -137,7 +136,7 @@ export default function CloudIdentity({
             {label}
           </Button>
         ))}
-      </div>
+      </div>}
       <form onSubmit={save}>
         <div className="identity-fields" hidden={stage !== "business"}>
           <label>
@@ -244,27 +243,17 @@ export default function CloudIdentity({
               <option value="dark">Escuro</option>
             </select>
           </label>
-          <label>
-            Paleta
-            <select
-              value={draft.palette}
-              onChange={(e) =>
-                setDraft({
-                  ...draft,
-                  palette: e.target.value,
-                  accent: "",
-                  secondary: "",
-                })
-              }
-            >
-              <option value="">Padrão do tema</option>
+          <div className="palette-picker"><label>Paleta de cores</label>
+            <div role="group" aria-label="Paleta de cores" className="palette-swatches">
               {themes.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
+                <button key={p.id} type="button" title={p.name} aria-label={p.name}
+                  aria-pressed={(draft.palette || preset.id) === p.id}
+                  onClick={() => setDraft({ ...draft, palette: p.id, accent: "", secondary: "" })}
+                  style={{ background: `linear-gradient(${p.primary} 0 48%, ${p.background} 48%)` }}
+                >{(draft.palette || preset.id) === p.id && <Check size={17} />}</button>
               ))}
-            </select>
-          </label>
+            </div>
+          </div>
           <label>
             Destaque
             <input
@@ -332,6 +321,6 @@ export default function CloudIdentity({
         )}
       </form>
       <p role="status">{message}</p>
-    </details>
+    </section>
   );
 }

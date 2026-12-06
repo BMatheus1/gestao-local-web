@@ -5,6 +5,7 @@ import UpdateNotice from "./UpdateNotice";
 import "./style.css";
 import "./interface.css";
 import "./overview.css";
+import "./references.css";
 const App =
   import.meta.env.MODE === "demo" &&
   ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname)

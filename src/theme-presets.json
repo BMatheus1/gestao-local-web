@@ -3,9 +3,9 @@
     "id": "golden-white",
     "name": "Golden White",
     "style": "Elegantes",
-    "primary": "#79591F",
-    "secondary": "#967641",
-    "background": "#F8F7F4",
+    "primary": "#8F640F",
+    "secondary": "#AA802E",
+    "background": "#F8F6F2",
     "surface": "#FFFFFF",
     "text": "#232323"
   },

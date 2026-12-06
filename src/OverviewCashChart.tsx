@@ -60,31 +60,32 @@ function line(values: number[], min: number, max: number) {
   return coords
     .map(([x, y], i) => {
       if (i === 0) return "M" + x + "," + y;
-      const [px, py] = coords[i - 1],
-        mid = (px + x) / 2;
-      return "C" + mid + "," + py + " " + mid + "," + y + " " + x + "," + y;
+      return "L" + x + "," + y;
     })
     .join(" ");
 }
 export default function OverviewCashChart({
   records,
   range,
+  overviewRange,
   cumulative = false,
 }: {
   records: Entity[];
   range?: { from: string; to: string };
+  overviewRange?: { from: string; to: string };
   cumulative?: boolean;
 }) {
   const todayDate = today(),
-    [days, setDays] = useState(30),
+    [days, setDays] = useState<number>(),
     [selected, setSelected] = useState<number>();
   const gradient = useId();
-  const end = range?.to ?? todayDate;
-  const period = range
+  const selectedRange = range ?? (days === undefined ? overviewRange : undefined);
+  const end = selectedRange?.to ?? todayDate;
+  const period = selectedRange
     ? Math.round(
-        (utc(range.to).getTime() - utc(range.from).getTime()) / 86400000,
+        (utc(selectedRange.to).getTime() - utc(selectedRange.from).getTime()) / 86400000,
       ) + 1
-    : days;
+    : (days ?? 30);
   const series = useMemo(
     () => cashBuckets(records, end, period),
     [records, end, period],
@@ -165,12 +166,13 @@ export default function OverviewCashChart({
           <label className="overview-select">
             <span className="sr-only">Período do caixa</span>
             <select
-              value={days}
+              value={days ?? 0}
               onChange={(e) => {
-                setDays(Number(e.target.value));
+                setDays(Number(e.target.value) || undefined);
                 setSelected(undefined);
               }}
             >
+              <option value={0}>Do painel</option>
               <option value={7}>7 dias</option>
               <option value={30}>30 dias</option>
               <option value={90}>90 dias</option>

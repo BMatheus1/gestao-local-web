@@ -1,20 +1,35 @@
 import { ValuePicker } from "./components/ValuePicker";
 import { useState, type FormEvent } from "react";
 import type { Command, Entity } from "./cloud-sync";
-import { cents, quantity, today } from "./domain";
+import { cents, money, quantity, today } from "./domain";
 export default function CloudCart({
   items,
   clients,
   enqueue,
+  done,
 }: {
   items: Entity[];
   clients: Entity[];
   enqueue: (cmd: Command) => Promise<void>;
+  done: () => void;
 }) {
   const [lines, setLines] = useState([crypto.randomUUID()]),
     [status, notify] = useState(""),
     [busy, lock] = useState(false);
-  const [formVersion, resetForm] = useState(0);
+  const [draft, setDraft] = useState<Record<string, { item?: string; quantity?: string }>>({});
+  const [discount, setDiscount] = useState("0");
+  const priceByItem = new Map(items.map((r) => [r.id, r.body?.price ?? 0]));
+  function previewValue(input: string, parse: (value: string) => number) {
+    try { return parse(input); } catch { return 0; }
+  }
+  const subtotal = lines.reduce((sum, id) => {
+    const line = draft[id];
+    return sum + Math.round((priceByItem.get(line?.item ?? "") ?? 0) * previewValue(line?.quantity ?? "", quantity) / 1000);
+  }, 0);
+  const total = subtotal - previewValue(discount, cents);
+  function updateLine(id: string, patch: { item?: string; quantity?: string }) {
+    setDraft((previous) => ({ ...previous, [id]: { ...previous[id], ...patch } }));
+  }
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
@@ -23,7 +38,7 @@ export default function CloudCart({
       f = new FormData(form);
     try {
       const basket = lines.map((k) => ({
-        item: String(f.get("item" + k)),
+        item: String(f.get("item" + k) ?? ""),
         quantity: quantity(String(f.get("quantity" + k))),
       }));
       if (basket.some((line) => !line.item))
@@ -43,8 +58,7 @@ export default function CloudCart({
       });
       setLines([crypto.randomUUID()]);
       form.reset();
-      resetForm((v) => v + 1);
-      notify("Venda enviada à fila.");
+      done();
     } catch (err) {
       notify(String(err));
     } finally {
@@ -52,9 +66,8 @@ export default function CloudCart({
     }
   }
   return (
-    <details>
-      <summary>Venda com itens e parcelas</summary>
-      <form key={formVersion} onSubmit={save}>
+    <>
+      <form onSubmit={save}>
         <fieldset disabled={busy}>
           <ValuePicker
             label="Cliente"
@@ -70,6 +83,7 @@ export default function CloudCart({
                 label="Produto"
                 name={"item" + k}
                 required
+                onValueChange={(item) => updateLine(k, { item })}
                 options={items.map((i) => ({
                   value: i.id,
                   label:
@@ -81,7 +95,7 @@ export default function CloudCart({
               />
               <label>
                 Quantidade
-                <input required name={"quantity" + k} />
+                <input required name={"quantity" + k} inputMode="decimal" value={draft[k]?.quantity ?? ""} onChange={(e) => updateLine(k, { quantity: e.target.value })} />
               </label>
               {lines.length > 1 && (
                 <button
@@ -102,7 +116,7 @@ export default function CloudCart({
           </button>
           <label>
             Desconto em reais
-            <input required name="discount" defaultValue="0" />
+            <input required name="discount" inputMode="decimal" value={discount} onChange={(e) => setDiscount(e.target.value)} />
           </label>
           <label>
             Recebido agora
@@ -123,10 +137,14 @@ export default function CloudCart({
             Primeiro vencimento
             <input name="due" type="date" required defaultValue={today()} />
           </label>
-          <button>Registrar venda</button>
+          <div className="cart-totals">
+            <span>Subtotal <b>{money(subtotal)}</b></span>
+            <strong>Total <b>{money(Math.max(0, total))}</b></strong>
+            <button className="overview-primary">Registrar venda</button>
+          </div>
         </fieldset>
       </form>
       <p role="status">{status}</p>
-    </details>
+    </>
   );
 }

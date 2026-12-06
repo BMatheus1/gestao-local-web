@@ -1,6 +1,8 @@
 import CategorySettings, { categoryOptions } from "./CategorySettings";
 import ModuleHeader from "./components/ModuleHeader";
-import { ShieldCheck, RefreshCw } from "lucide-react";
+import WorkPanel from "./components/WorkPanel";
+import { Plus, Users, BriefcaseBusiness } from "lucide-react";
+import { ArrowLeft, ArrowRight, ChevronRight, Cloud, Info, Layers3, Palette, RefreshCw, ShieldCheck, SlidersHorizontal, Store } from "lucide-react";
 import { cents, money, today } from "./domain";
 import { ConfirmAction } from "./components/ConfirmAction";
 import { Pencil } from "lucide-react";
@@ -8,7 +10,7 @@ import PremiumDashboard from "./PremiumDashboard";
 import { practiceSuggestions } from "./aesthetics";
 import { ValuePicker } from "./components/ValuePicker";
 import Shell from "./Shell";
-import { useLocation } from "react-router-dom";
+import { Link, NavLink, useLocation, useSearchParams } from "react-router-dom";
 
 import type { ReactNode } from "react";
 import CloudRegister from "./CloudRegister";
@@ -32,7 +34,7 @@ export default function CloudDirectory({
   name,
   editable,
   profile,
-  settings,
+  settings, backup, transfer, role, email,
 }: {
   client: SupabaseClient;
   url: string;
@@ -42,11 +44,42 @@ export default function CloudDirectory({
   editable: boolean;
   profile: (menuToggle: ReactNode) => ReactNode;
   settings: ReactNode;
+  backup?: ReactNode;
+  transfer?: ReactNode;
+  role: "owner" | "editor" | "reader";
+  email?: string;
 }) {
   const page = useLocation().pathname.replace(/\/$/, "") || "/";
   const directory = page === "/clientes" || page === "/servicos",
     kind = page === "/servicos" ? "service" : "client";
   const [query, setQuery] = useState("");
+  const [params, setParams] = useSearchParams();
+  const [categoryFilter, setCategoryFilter] = useState("");
+  const entryName = kind === "client" ? "cliente" : "serviço";
+  const entryOpen = params.has("novo");
+  const settingsNav = [
+    ["business", "Estabelecimento", "Nome, contato e responsável", Store],
+    ["appearance", "Aparência", "Logo, cores e tema", Palette],
+    ["personal", "Personalização", "Indicadores e atalhos", SlidersHorizontal],
+    ["practice", "Cadastros e sugestões", "Áreas de atuação e categorias", Layers3],
+    ["account", "Conta e segurança", "Conta conectada e permissões", ShieldCheck],
+    ["sync", "Dados e sincronização", "Estado e transferência de dados", RefreshCw],
+    ["backup", "Backup", "Cópia criptografada e Google Drive", Cloud],
+    ["about", "Sobre", "Informações do aplicativo", Info],
+  ] as const;
+  const selectedSettings = settingsNav.find(([id]) => id === params.get("secao"));
+  const settingsPage = selectedSettings?.[0] ?? (editable ? "business" : "account");
+  const identitySection = settingsPage === "business" || settingsPage === "appearance" || settingsPage === "practice";
+  function openEntry() { setParams({ novo: "1" }); }
+  function closeEntry() {
+    setEdit(undefined);
+    resetForm((v) => v + 1);
+    setParams((current) => {
+      const next = new URLSearchParams(current);
+      next.delete("novo");
+      return next;
+    }, { replace: true });
+  }
   const [formVersion, resetForm] = useState(0);
   const db = useMemo(
     () => new CloudCache(url, user, workspace),
@@ -161,23 +194,34 @@ export default function CloudDirectory({
                 duration: Number(field("duration")),
                 price: cents(field("price")),
                 cost: cents(field("cost")),
+                notes: field("notes"),
               }
             : {
                 phone: field("phone"),
                 email: field("email"),
                 origin: field("origin"),
+                notes: field("notes"),
               }),
         },
       });
-      form.reset();
-      resetForm((v) => v + 1);
-      setEdit(undefined);
+      closeEntry();
       refresh((t) => t + 1);
     } catch {
       notify("Já existe uma alteração pendente para este registro.");
     }
   }
   const identity = records.find((r) => r.collection === "identity");
+  const clientBookings = useMemo(() => {
+    const grouped = new Map<string, Entity[]>();
+    for (const row of records) {
+      const clientId = row.body?.client;
+      if (row.collection !== "bookings" || !clientId) continue;
+      const list = grouped.get(clientId) ?? [];
+      list.push(row);
+      grouped.set(clientId, list);
+    }
+    return grouped;
+  }, [records]);
 
   return (
     <Shell
@@ -215,6 +259,7 @@ export default function CloudDirectory({
               "/configuracoes": "Configurações",
             }[page] ?? "Página não encontrada"
           }
+          actions={editable && directory ? <button type="button" className="overview-primary" onClick={openEntry}><Plus size={17} /> Novo {entryName}</button> : undefined}
           description={
             {
               "/agenda": "Calendário, horários e atendimentos",
@@ -246,32 +291,54 @@ export default function CloudDirectory({
         />
       )}
       {page === "/configuracoes" && (
-        <details className="settings-group">
-          <summary>
-            <ShieldCheck size={18} /> Conta, segurança e backup
-          </summary>
-          {settings}
-        </details>
-      )}
-
-      {editable && page === "/configuracoes" && (
-        <CloudIdentity
-          key={identity?.revision ?? 0}
-          entity={identity}
-          name={name}
-          workspace={workspace}
-          db={db}
-          changed={() => refresh((t) => t + 1)}
-        />
-      )}
-      {editable && page === "/configuracoes" && identity?.body && (
-        <CategorySettings
-          identity={identity}
-          db={db}
-          changed={() => refresh((t) => t + 1)}
-        />
+        <div className={"settings-layout" + (selectedSettings ? " settings-internal" : "")}>
+          <nav className="settings-nav" aria-label="Seções de configurações">
+            {settingsNav.filter(([id]) => editable || !["business", "appearance", "practice"].includes(id)).map(([id, label, description, Icon]) => (
+              <Link key={id} to={"?secao=" + id} aria-current={settingsPage === id ? "page" : false} className={settingsPage === id ? "settings-active" : "settings-link"}>
+                <span className="brand-mark"><Icon size={18} /></span>
+                <span><strong>{label}</strong><small>{description}</small></span>
+                <ChevronRight size={16} className="settings-chevron" />
+              </Link>
+            ))}
+          </nav>
+          <div className="settings-content">
+            <NavLink to="/configuracoes" className="settings-back"><ArrowLeft size={17} /> Todas as configurações</NavLink>
+            <div className="settings-section-heading">
+              <h2>{settingsNav.find(([id]) => id === settingsPage)?.[1]}</h2>
+              <p>{settingsNav.find(([id]) => id === settingsPage)?.[2]}</p>
+            </div>
+            {editable && <div hidden={!identitySection}>
+              <CloudIdentity key={identity?.revision ?? 0} entity={identity} name={name} workspace={workspace} db={db}
+                section={identitySection ? settingsPage : "business"} changed={() => refresh((t) => t + 1)} />
+            </div>}
+            {editable && settingsPage === "practice" && identity?.body && (
+              <CategorySettings identity={identity} db={db} changed={() => refresh((t) => t + 1)} />
+            )}
+            {settingsPage === "personal" && (
+              <NavLink className="settings-inline-link" to="/?painel=personalizar">Escolher indicadores e atalhos <ArrowRight size={16} /></NavLink>
+            )}
+            {settingsPage === "account" && (
+              <div className="settings-actions">
+                <p>{email}</p>
+                <p>Permissão: {{ owner: "Proprietário", editor: "Editor", reader: "Leitura" }[role]}</p>
+                {settings}
+                <button type="button" className="secondary" onClick={() => document.querySelector<HTMLButtonElement>(".account-button")?.click()}>Abrir Minha conta</button>
+              </div>
+            )}
+            {settingsPage === "sync" && (
+              <div className="settings-actions">
+                <p role="status">{status || "Sincronizando…"} · {pending.length} pendente(s)</p>
+                <button type="button" className="secondary" onClick={() => refresh((t) => t + 1)}>Sincronizar agora</button>
+                {transfer}
+              </div>
+            )}
+            {settingsPage === "backup" && (backup ?? <p>O backup está disponível para o proprietário do estabelecimento.</p>)}
+            {settingsPage === "about" && <p>Gestão Local · Gestão para beleza e estética</p>}
+          </div>
+        </div>
       )}
       {editable && directory && (
+        <WorkPanel title={edit ? "Editar " + entryName : "Novo " + entryName} open={entryOpen} close={entryOpen ? closeEntry : () => {}}>
         <form
           className="directory-form"
           key={page + (edit?.id ?? "novo") + formVersion}
@@ -309,13 +376,8 @@ export default function CloudDirectory({
                 />
               </label>
             )}
-            <p role="status">{status.startsWith("Informe") ? status : ""}</p>
-            <details className="optional-fields">
-              <summary>
-                {kind === "service"
-                  ? "Categoria, preço e duração"
-                  : "Contato e origem"}
-              </summary>
+            <p role="status">{/^(Informe|Já existe)/.test(status) ? status : ""}</p>
+            <div className="directory-fields">
               {kind === "service" ? (
                 <div className="field-grid">
                   <label>
@@ -410,37 +472,56 @@ export default function CloudDirectory({
                   </datalist>
                 </div>
               )}
-            </details>
+            </div>
+            <details className="optional-fields"><summary>Observações</summary><label>Observações<textarea name="notes" maxLength={250} defaultValue={edit?.body?.notes} /></label></details>
             <button>Salvar cadastro</button>
           </fieldset>
         </form>
+        </WorkPanel>
       )}
       {directory && (
+        <div className="directory-toolbar">
         <label className="directory-search">
           Buscar {kind === "client" ? "clientes" : "serviços"}
           <input
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Pesquisar por nome"
+            placeholder="Pesquisar por nome, telefone ou categoria"
           />
         </label>
+        {kind === "service" && (
+          <label>Categoria<select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}>
+            <option value="">Todas as categorias</option>
+            {[...new Set(records.filter((r) => r.collection === "names" && r.body?.kind === "service").map((r) => r.body?.category).filter(Boolean))].map((category) => <option key={category}>{category}</option>)}
+          </select></label>
+        )}
+        </div>
       )}
       {directory &&
         !records.some(
           (r) => r.collection === "names" && r.body?.kind === kind,
-        ) && <p>Nenhum cadastro nesta lista.</p>}
+        ) && <section className="directory-empty"><span className="brand-mark">{kind === "client" ? <Users size={19} /> : <BriefcaseBusiness size={19} />}</span><h2>Nenhum {entryName} cadastrado</h2>{editable && <button type="button" className="secondary" onClick={openEntry}>Adicionar {entryName}</button>}</section>}
       {directory &&
         records
           .filter(
             (r) =>
               r.body?.kind === kind &&
               r.collection === "names" &&
-              (r.body.name ?? "")
+              (kind !== "service" || !categoryFilter || r.body.category === categoryFilter) &&
+              [r.body.name, r.body.phone, r.body.category].filter(Boolean).join(" ")
                 .toLocaleLowerCase("pt-BR")
                 .includes(query.trim().toLocaleLowerCase("pt-BR")),
           )
-          .map((r) => (
+          .map((r) => {
+            const history = clientBookings.get(r.id) ?? [];
+            const active = history.filter((entry) => !["Cancelado", "Remarcado", "Arquivado", "Não compareceu"].includes(entry.body?.status ?? ""));
+            const date = today();
+            const days = active.map((entry) => entry.body?.start?.slice(0, 10)).filter((day): day is string => Boolean(day)).sort();
+            const upcoming = days.find((day) => day >= date);
+            const last = days.filter((day) => day < date).at(-1);
+            const balance = active.reduce((sum, entry) => sum + Math.max(0, (entry.body?.amount ?? 0) - (entry.body?.paid ?? 0)), 0);
+            return (
             <article className="directory-row" key={r.collection + r.id}>
               <span className="avatar" aria-hidden="true">
                 {r
@@ -459,13 +540,15 @@ export default function CloudDirectory({
                       r.body?.category,
                       r.body?.duration && r.body.duration + " min",
                       r.body?.price !== undefined ? money(r.body.price) : "",
+                      r.body?.cost !== undefined ? "Custo " + money(r.body.cost) : "",
+                      r.body?.price && r.body.cost !== undefined ? "Margem " + Math.round(100 * (r.body.price - r.body.cost) / r.body.price) + "%" : "",
                     ]
                       .filter(Boolean)
                       .join(" · ")}
                   </small>
                 ) : (
                   <small>
-                    {[r.body?.phone, r.body?.email, r.body?.origin]
+                    {[r.body?.phone, upcoming ? "Próximo: " + upcoming.split("-").reverse().join("/") : last ? "Último: " + last.split("-").reverse().join("/") : r.body?.email, balance > 0 ? "Em aberto: " + money(balance) : ""]
                       .filter(Boolean)
                       .join(" · ")}
                   </small>
@@ -480,13 +563,7 @@ export default function CloudDirectory({
                     aria-label={"Editar " + r.body?.name}
                     onClick={() => {
                       setEdit(r);
-                      requestAnimationFrame(() =>
-                        document
-                          .querySelector<HTMLElement>(
-                            ".directory-form :is(input:not([type=hidden]),.picker-trigger)",
-                          )
-                          ?.focus(),
-                      );
+                      openEntry();
                     }}
                   >
                     <Pencil size={17} />
@@ -504,6 +581,8 @@ export default function CloudDirectory({
               {kind === "client" && (
                 <details className="directory-history">
                   <summary>Histórico e contato</summary>
+                  {r.body?.notes && <p>{r.body.notes}</p>}
+                  {editable && <NavLink className="secondary" to={"/agenda?novo=1&cliente=" + encodeURIComponent(r.id)}>Agendar atendimento</NavLink>}
                   {r.body?.phone &&
                     /^\+?55\d{10,11}$/.test(
                       r.body.phone.replace(/[^\d+]/g, ""),
@@ -518,11 +597,7 @@ export default function CloudDirectory({
                         Abrir conversa no WhatsApp
                       </a>
                     )}
-                  {records
-                    .filter(
-                      (x) =>
-                        x.collection === "bookings" && x.body?.client === r.id,
-                    )
+                  {[...history]
                     .sort((a, b) =>
                       (b.body?.start ?? "").localeCompare(a.body?.start ?? ""),
                     )
@@ -538,16 +613,13 @@ export default function CloudDirectory({
                         <span>{x.body?.status}</span>
                       </div>
                     ))}
-                  {!records.some(
-                    (x) =>
-                      x.collection === "bookings" && x.body?.client === r.id,
-                  ) && (
+                  {!history.length && (
                     <p className="empty-state">Nenhum atendimento vinculado.</p>
                   )}
                 </details>
               )}
             </article>
-          ))}
+          ); })}
       {pending
         .filter((p) => p.conflict)
         .map((p) => (
@@ -589,26 +661,8 @@ export default function CloudDirectory({
           changed={() => refresh((t) => t + 1)}
         />
       )}
-      {page === "/financeiro" && (
-        <CloudRegister
-          db={db}
-          records={records}
-          editable={editable}
-          changed={() => refresh((t) => t + 1)}
-        />
-      )}
-      {page === "/configuracoes" && (
-        <details className="settings-group">
-          <summary>
-            <RefreshCw size={18} /> Dados e sincronização
-          </summary>
-          <p role="status">
-            {status || "Sincronizando…"} · {pending.length} pendente(s)
-          </p>
-          <button className="secondary" onClick={() => refresh((t) => t + 1)}>
-            Sincronizar agora
-          </button>
-        </details>
+      {page === "/financeiro" && params.get("visao") === "planejamento" && (
+        <CloudRegister db={db} records={records} editable={editable} changed={() => refresh((t) => t + 1)} />
       )}
     </Shell>
   );

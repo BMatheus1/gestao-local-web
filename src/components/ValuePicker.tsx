@@ -48,6 +48,7 @@ export function ValuePicker({
   required = false,
   defaultValue = "",
   custom = false,
+  onValueChange,
 }: {
   label: string;
   name: string;
@@ -55,6 +56,7 @@ export function ValuePicker({
   required?: boolean;
   defaultValue?: string;
   custom?: boolean;
+  onValueChange?: (value: string) => void;
 }) {
   const [value, setValue] = useState(defaultValue),
     [query, search] = useState(""),
@@ -94,6 +96,7 @@ export function ValuePicker({
               <Search size={17} />
               <input
                 type="search"
+                autoFocus
                 aria-label={"Pesquisar " + label.toLowerCase()}
                 value={query}
                 onKeyDown={(e) => {
@@ -111,6 +114,7 @@ export function ValuePicker({
                   type="button"
                   onClick={() => {
                     setValue("");
+                    onValueChange?.("");
                     close();
                   }}
                 >
@@ -121,9 +125,11 @@ export function ValuePicker({
                 <button
                   type="button"
                   key={option.value}
+                  aria-pressed={value === option.value}
                   onClick={() => {
                     setOwn(false);
                     setValue(option.value);
+                    onValueChange?.(option.value);
                     close();
                   }}
                 >
@@ -137,6 +143,7 @@ export function ValuePicker({
                   onClick={() => {
                     setOwn(true);
                     setValue("");
+                    onValueChange?.("");
                     close();
                     requestAnimationFrame(() =>
                       document.getElementById(id)?.focus(),
@@ -157,7 +164,10 @@ export function ValuePicker({
           required={required}
           value={value}
           maxLength={120}
-          onChange={(e) => setValue(e.target.value)}
+          onChange={(e) => {
+            setValue(e.target.value);
+            onValueChange?.(e.target.value);
+          }}
           placeholder="Escreva a opção"
         />
       )}

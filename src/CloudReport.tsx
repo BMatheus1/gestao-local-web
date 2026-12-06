@@ -180,15 +180,30 @@ export function financeSeries(records: Entity[], from: string, to: string) {
 export default function CloudReport({
   records,
   cash,
+  range,
+  onRange,
 }: {
   records: Entity[];
   cash: number;
+  range: { from: string; to: string };
+  onRange: (range: { from: string; to: string }) => void;
 }) {
+  const { from, to } = range;
   const now = today(),
-    [from, start] = useState(now.slice(0, 7) + "-01"),
-    [to, end] = useState(now),
     [error, notify] = useState(""),
     [cumulative, showCumulative] = useState(false);
+  const monthStart = now.slice(0, 7) + "-01";
+  const lastMonthEnd = offsetDate(monthStart, -1);
+  const threeMonthsStart = new Date(Date.UTC(Number(now.slice(0, 4)), Number(now.slice(5, 7)) - 3, 1))
+    .toISOString().slice(0, 10);
+  const presets = [
+    ["Hoje", now, now],
+    ["Últimos 7 dias", offsetDate(now, -6), now],
+    ["Este mês", monthStart, now],
+    ["Mês anterior", lastMonthEnd.slice(0, 7) + "-01", lastMonthEnd],
+    ["Últimos 3 meses", threeMonthsStart, now],
+    ["Este ano", now.slice(0, 4) + "-01-01", now],
+  ] as const;
   const valid = Boolean(from && to && from <= to);
   const { rows, projection, obligations } = cloudReport(
     records,
@@ -252,66 +267,35 @@ export default function CloudReport({
     }
   }
   return (
-    <details open className="finance-report">
-      <summary>Indicadores, fechamento e projeção</summary>
-      <div className="report-filters">
+    <section className="finance-report" aria-label="Indicadores, fechamento e projeção">
+      <div className="report-toolbar">
+        <label>
+          Período
+          <select
+            value={presets.find(([_, begin, finish]) => begin === from && finish === to)?.[0] ?? ""}
+            onChange={(event) => {
+              const choice = presets.find(([label]) => label === event.target.value);
+              if (choice) onRange({ from: choice[1], to: choice[2] });
+            }}
+          >
+            <option value="" disabled>Personalizado</option>
+            {presets.map(([label]) => <option key={label}>{label}</option>)}
+          </select>
+        </label>
+        <div className="report-filters">
         <label>
           Início do período
           <input
             type="date"
             value={from}
-            onChange={(e) => start(e.target.value)}
+            onChange={(e) => onRange({ from: e.target.value, to })}
           />
         </label>
         <label>
           Fim do período
-          <input type="date" value={to} onChange={(e) => end(e.target.value)} />
+          <input type="date" value={to} onChange={(e) => onRange({ from, to: e.target.value })} />
         </label>
-      </div>
-      <div
-        className="segmented report-period"
-        role="group"
-        aria-label="Períodos rápidos"
-      >
-        {(
-          [
-            ["Hoje", now, now],
-            ["Últimos 7 dias", offsetDate(now, -6), now],
-            ["Este mês", now.slice(0, 7) + "-01", now],
-            [
-              "Mês anterior",
-              offsetDate(now.slice(0, 7) + "-01", -1).slice(0, 7) + "-01",
-              offsetDate(now.slice(0, 7) + "-01", -1),
-            ],
-            [
-              "Últimos 3 meses",
-              new Date(
-                Date.UTC(
-                  Number(now.slice(0, 4)),
-                  Number(now.slice(5, 7)) - 3,
-                  1,
-                ),
-              )
-                .toISOString()
-                .slice(0, 10),
-              now,
-            ],
-            ["Este ano", now.slice(0, 4) + "-01-01", now],
-          ] as const
-        ).map(([label, begin, finish]) => (
-          <button
-            key={label}
-            type="button"
-            className="secondary"
-            aria-pressed={from === begin && to === finish}
-            onClick={() => {
-              start(begin);
-              end(finish);
-            }}
-          >
-            {label}
-          </button>
-        ))}
+        </div>
       </div>
       {valid ? (
         <>
@@ -420,6 +404,6 @@ export default function CloudReport({
         <p>Revise o intervalo de datas.</p>
       )}
       <p role="status">{error}</p>
-    </details>
+    </section>
   );
 }

@@ -1,5 +1,5 @@
-import { useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { NavLink, useLocation } from "react-router-dom";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { Link, NavLink, useLocation } from "react-router-dom";
 import {
   LayoutDashboard,
   Users,
@@ -15,6 +15,8 @@ import {
   Ellipsis,
   X,
   UserRound,
+  ChevronRight,
+  Menu,
 } from "lucide-react";
 export const pages = [
   ["/", "Visão geral", LayoutDashboard, ""],
@@ -27,6 +29,17 @@ export const pages = [
   ["/configuracoes", "Configurações", Settings, "Administração"],
 ] as const;
 const primary = [pages[0], pages[1], pages[2], pages[4]];
+const submenus: Record<string, [string, string][]> = {
+  "/servicos": [["Catálogo", "/servicos"], ["Categorias", "/configuracoes?secao=practice"]],
+  "/financeiro": [["A receber", "/financeiro?visao=receber"], ["Planejamento", "/financeiro?visao=planejamento"], ["Relatórios", "/financeiro?visao=relatorios"]],
+  "/configuracoes": [["Aparência", "/configuracoes?secao=appearance"], ["Backup", "/configuracoes?secao=backup"]],
+};
+const menuDescriptions: Record<string, string> = {
+  "/servicos": "Catálogo e fichas de materiais",
+  "/estoque": "Produtos, materiais e compras",
+  "/vendas": "Pedidos e recebimentos",
+  "/configuracoes": "Estabelecimento, aparência e conta",
+};
 type Props = {
   name: string;
   logo?: string | null;
@@ -51,8 +64,19 @@ export default function Shell({
 }: Props) {
   const key = "gestao-local:menu:" + scope;
   const [open, setOpen] = useState(
-    () => localStorage.getItem(key) !== "compact",
+    () => {
+      const saved = localStorage.getItem(key);
+      return saved ? saved !== "compact" : !matchMedia("(min-width: 768px) and (max-width: 1050px)").matches;
+    },
   );
+  useEffect(() => {
+    const medium = matchMedia("(min-width: 768px) and (max-width: 1050px)");
+    const update = () => {
+      if (!localStorage.getItem(key) && matchMedia("(min-width: 768px)").matches) setOpen(!medium.matches);
+    };
+    medium.addEventListener("change", update);
+    return () => medium.removeEventListener("change", update);
+  }, [key]);
   const menu = useRef<HTMLDialogElement>(null);
   const account = useRef<HTMLDialogElement>(null);
   const { pathname } = useLocation();
@@ -77,8 +101,8 @@ export default function Shell({
       </a>
       <aside className="desktop-nav">
         <div className="shell-brand">
-          <Layers3 size={22} />
-          <strong>Gestão Local</strong>
+          <span className="brand-mark"><Layers3 size={21} /></span>
+          <div><strong>Gestão Local</strong><small>Beleza e estética</small></div>
         </div>
         <nav id="menu-principal" aria-label="Navegação principal">
           {["", "Atendimento", "Operações", "Administração"].map((group) => (
@@ -98,6 +122,11 @@ export default function Shell({
                     <span>{label}</span>
                   </NavLink>
                 ))}
+              {profile && pages.some(([path, , , category]) => path === pathname && category === group) && submenus[pathname] && (
+                <details className="sidebar-subnav"><summary>Opções <ChevronRight size={14} /></summary>
+                  {submenus[pathname].map(([label, path]) => <Link key={path} to={path}>{label}</Link>)}
+                </details>
+              )}
             </div>
           ))}
         </nav>
@@ -112,9 +141,16 @@ export default function Shell({
         >
           <MenuToggleIcon size={17} aria-hidden="true" />
         </button>
+        {profile && (
+          <button type="button" className="sidebar-profile" aria-label="Abrir perfil do estabelecimento" title={name} onClick={() => account.current?.showModal()}>
+            {logo ? <img src={logo} alt="" /> : <span className="brand-mark"><UserRound size={17} /></span>}
+            <span className="sidebar-profile-name">{name}</span><ChevronRight size={15} />
+          </button>
+        )}
       </aside>
       <div className="shell-body">
         <header className="shell-header">
+          <button type="button" className="mobile-menu-trigger" aria-label="Abrir navegação" onClick={() => menu.current?.showModal()}><Menu size={21} /></button>
           <div className="establishment">
             {logo ? (
               <img alt="" src={logo} />
@@ -160,13 +196,14 @@ export default function Shell({
         <button
           type="button"
           aria-haspopup="dialog"
+          aria-current={primary.some(([path]) => path === pathname) ? undefined : "page"}
           onClick={() => menu.current?.showModal()}
         >
           <Ellipsis size={21} />
           <span>Mais</span>
         </button>
       </nav>
-      <dialog ref={menu} className="sheet" aria-labelledby="more-title">
+      <dialog ref={menu} className="sheet mobile-more" aria-labelledby="more-title">
         <div className="sheet-title">
           <h2 id="more-title">Mais opções</h2>
           <button
@@ -184,12 +221,20 @@ export default function Shell({
               <NavLink
                 key={path}
                 to={path}
+                aria-label={label}
                 onClick={() => menu.current?.close()}
               >
                 <Icon size={20} />
-                {label}
+                <span><strong>{label}</strong><small>{menuDescriptions[path]}</small></span>
+                <ChevronRight size={16} className="more-chevron" />
               </NavLink>
             ))}
+          {profile && <Link to="/financeiro?visao=planejamento" aria-label="Planejamento" onClick={() => menu.current?.close()}>
+            <CalendarDays size={20} /><span><strong>Planejamento</strong><small>Metas, reservas e contas futuras</small></span><ChevronRight size={16} />
+          </Link>}
+          {profile && <Link to="/financeiro?visao=relatorios" aria-label="Relatórios" onClick={() => menu.current?.close()}>
+            <Wallet size={20} /><span><strong>Relatórios</strong><small>Resultados e exportação</small></span><ChevronRight size={16} />
+          </Link>}
         </nav>
         {profile && (
           <button
@@ -202,6 +247,7 @@ export default function Shell({
             Minha conta
           </button>
         )}
+        {profile && <div className="more-account">{profile(null)}</div>}
       </dialog>
       {profile && (
         <dialog ref={account} className="sheet" aria-labelledby="account-title">

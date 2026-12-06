@@ -288,22 +288,11 @@ export default function CloudApp() {
         name={active.gl_workspace.name}
         editable={active.role !== "reader"}
         profile={renderAccount}
-        settings={
-          <>
-            {switcher}
-            {active.role === "owner" && (
-              <>
-                <CloudBackup client={scoped!} workspace={scope} />
-                <InitialTransfer
-                  client={scoped!}
-                  name={active.gl_workspace.name}
-                  workspace={scope}
-                  done={() => again((i) => i + 1)}
-                />
-              </>
-            )}
-          </>
-        }
+        settings={switcher}
+        backup={active.role === "owner" ? <CloudBackup client={scoped!} workspace={scope} /> : undefined}
+        transfer={active.role === "owner" ? <InitialTransfer client={scoped!} name={active.gl_workspace.name} workspace={scope} done={() => again((i) => i + 1)} /> : undefined}
+        role={active.role === "owner" || active.role === "editor" ? active.role : "reader"}
+        email={session.user.email}
       />
     );
   return (

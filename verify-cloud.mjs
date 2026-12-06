@@ -55,6 +55,7 @@ try {
   let active = 0,
     noAccess = false;
   const rows = [[], []];
+  const heights = { 320: 568, 360: 800, 390: 844, 430: 932, 768: 900, 1024: 768, 1366: 768, 1440: 900, 1920: 1080 };
   const date = new Date().toLocaleDateString("en-CA");
   const data = [
     [
@@ -170,6 +171,7 @@ try {
         },
       ],
       ["items", { name: "Máscara facial", quantity: 0, value: 0 }],
+      ["items", { name: "Óleo de teste", unit: "un", quantity: 10000, price: 2590, value: 2000 }],
     );
   }
   data.forEach(([collection, body], index) =>
@@ -368,6 +370,10 @@ try {
     await page.getByRole("link", { name: "Clientes", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Clientes" })).toBeVisible();
     if (i) {
+      await expect(page.getByLabel("Nome", { exact: true })).toBeHidden();
+      await page.getByRole("button", { name: "Novo cliente" }).click();
+      await expect(page.getByRole("dialog", { name: "Novo cliente" })).toBeVisible();
+      if (shots) await page.screenshot({ path: join(shots, "cadastro-cliente-mobile.png"), animations: "disabled" });
       await page.getByLabel("Nome", { exact: true }).fill("Cliente de teste");
       await page.getByRole("button", { name: "Salvar cadastro" }).click();
       await expect(
@@ -375,8 +381,8 @@ try {
       ).toBeVisible();
     }
     await page.getByRole("link", { name: "Visão geral", exact: true }).click();
-    for (const width of [320, 360, 390, 430, 768, 1024, 1366, 1920]) {
-      await page.setViewportSize({ width, height: 844 });
+    for (const width of [320, 360, 390, 430, 768, 1024, 1366, 1440, 1920]) {
+      await page.setViewportSize({ width, height: heights[width] ?? 844 });
       await expect(
         page.getByRole("heading", { name: "Loja " + i }),
       ).toBeVisible();
@@ -385,7 +391,7 @@ try {
           () => document.documentElement.scrollWidth > innerWidth + 1,
         )
       )
-        throw Error("Rolagem horizontal a " + width + "px");
+        throw Error("Rolagem horizontal a " + width + "px: " + JSON.stringify(await page.evaluate(() => [...document.querySelectorAll("main *")].filter((el) => el.getBoundingClientRect().right > innerWidth + 1).slice(0,10).map(el => [el.tagName,el.getAttribute("class"),el.textContent?.trim().slice(0,35)]))));
     }
     await page.setViewportSize({ width: i ? 390 : 1366, height: 844 });
     if (shots)
@@ -395,7 +401,7 @@ try {
         animations: "disabled",
       });
     if (i) {
-      await page.getByText("Personalizar painel").click();
+      await page.locator(".overview-preferences summary").click();
       await page.getByRole("checkbox", { name: "Caixa disponível" }).uncheck();
       await expect(
         page.getByRole("link", { name: /Caixa disponível/ }),
@@ -408,7 +414,7 @@ try {
       if (shots)
         await page.screenshot({
           path: join(shots, "menu-mobile.png"),
-          fullPage: true,
+          fullPage: false,
           animations: "disabled",
         });
       await page.getByRole("link", { name: "Estoque", exact: true }).click();
@@ -423,6 +429,7 @@ try {
       await page.reload();
       const sidebarToggle = page.locator(".desktop-nav .nav-toggle");
       await expect(sidebarToggle).toHaveAccessibleName("Abrir menu");
+      if (shots) await page.screenshot({ path: join(shots, "menu-recolhido.png"), animations: "disabled" });
       await page.getByRole("button", { name: "Abrir menu da conta" }).click();
       const account = page.getByRole("dialog", { name: "Minha conta" });
       await expect(account.getByText("Sair ou trocar de conta")).toBeVisible();
@@ -431,6 +438,9 @@ try {
       await expect(sidebarToggle).toHaveAccessibleName("Recolher menu");
       await page.reload();
       await expect(sidebarToggle).toHaveAttribute("aria-expanded", "true");
+      const settingsLink = page.locator(".desktop-nav").getByRole("link", { name: "Configurações" });
+      await expect(settingsLink.locator("span")).toHaveCSS("white-space", "nowrap");
+      if (shots) await page.screenshot({ path: join(shots, "menu-expandido.png"), animations: "disabled" });
     }
     await page.evaluate(async () => {
       await navigator.serviceWorker.ready;
@@ -449,9 +459,7 @@ try {
       page.getByRole("heading", { name: "Loja " + i }),
     ).toBeVisible();
     if (i) {
-      await expect(
-        page.getByText("Tudo atualizado", { exact: true }),
-      ).toBeVisible();
+      await expect(page.locator(".sync-pill")).toHaveText("Tudo atualizado");
       await page.getByLabel("Nome do estabelecimento").fill("Estúdio Aurea");
       await page
         .getByRole("button", { name: "Continuar", exact: true })
@@ -515,13 +523,13 @@ try {
         page.getByRole("heading", { name: "Estúdio Aurea" }),
       ).toBeVisible();
       if (shots && process.env.GL_OVERVIEW_FIXTURES) {
-        await page.getByText("Personalizar painel", { exact: true }).click();
+        await page.locator(".overview-preferences summary").click();
         await page
           .getByRole("button", { name: "Restaurar painel padrão" })
           .click();
-        await page.getByText("Personalizar painel", { exact: true }).click();
+        await page.locator(".overview-preferences summary").click();
         for (const [width, height, file] of [
-          [1440, 960, "proposta-desktop.png"],
+          [1440, 900, "proposta-desktop.png"],
           [390, 844, "proposta-mobile.png"],
         ]) {
           await page.setViewportSize({ width, height });
@@ -530,7 +538,7 @@ try {
           ).toBeVisible();
           await page.screenshot({
             path: join(shots, file),
-            fullPage: true,
+            fullPage: width >= 768,
             animations: "disabled",
           });
         }
@@ -551,6 +559,8 @@ try {
       }
       await page.getByRole("button", { name: "Mais", exact: true }).click();
       await page.getByRole("link", { name: "Serviços", exact: true }).click();
+      await page.getByRole("button", { name: "Novo serviço" }).click();
+      await expect(page.getByLabel("Duração em minutos")).toBeVisible();
       await page
         .getByRole("button", { name: "Nome do serviço", exact: true })
         .click();
@@ -577,7 +587,7 @@ try {
       ).toBeVisible();
       await page.getByRole("button", { name: "Mais", exact: true }).click();
       await page.getByRole("link", { name: "Estoque", exact: true }).click();
-      await page.getByText("Cadastro e compra", { exact: true }).click();
+      await page.getByRole("button", { name: "Novo produto", exact: true }).click();
       await page
         .getByRole("button", { name: "Produto ou material", exact: true })
         .click();
@@ -588,6 +598,7 @@ try {
         page.getByRole("button", { name: "Sérum", exact: true }),
       ).toBeVisible();
       await page.getByRole("button", { name: "Fechar seletor" }).click();
+      await page.getByRole("button", { name: "Fechar formulário" }).click();
       await page.getByRole("link", { name: "Clientes", exact: true }).click();
       await page
         .getByRole("button", { name: "Editar Cliente de teste", exact: true })
@@ -720,11 +731,28 @@ try {
       await page.getByText("Distribuição de recebíveis", { exact: true }).click();
       await expect(page.getByText("Vencem hoje", { exact: true })).toBeVisible();
       if (shots) await page.locator(".finance-module-grid").screenshot({ path: join(shots, "saldo-acumulado.png"), animations: "disabled" });
+      await page.locator(".view-tabs").getByRole("link", { name: "Planejamento", exact: true }).click();
+      await expect(page.getByRole("heading", { name: "Projeção financeira" })).toBeVisible();
+      if (shots) await page.screenshot({ path: join(shots, "planejamento.png"), animations: "disabled" });
       await page.goto(base + "/vendas");
-      await page.getByRole("button", { name: "Cancelar venda completa" }).first().click();
+      if (process.env.GL_OVERVIEW_FIXTURES) {
+        await page.getByRole("button", { name: "Nova venda", exact: true }).click();
+        const saleForm = page.getByRole("dialog", { name: "Nova venda" });
+        await saleForm.getByRole("button", { name: "Produto", exact: true }).click();
+        await page.getByRole("button", { name: "Óleo de teste (un)", exact: true }).click();
+        await saleForm.getByLabel("Quantidade", { exact: true }).fill("2");
+        await expect(saleForm.locator(".cart-totals strong")).toContainText(/51,80/);
+        await saleForm.getByLabel("Desconto em reais").fill("5,00");
+        await expect(saleForm.locator(".cart-totals strong")).toContainText(/46,80/);
+        if (shots) await page.screenshot({ path: join(shots, "nova-venda.png"), animations: "disabled" });
+        await saleForm.getByRole("button", { name: "Fechar formulário" }).click();
+      }
+      await page.locator(".ledger-row").filter({ hasText: "Venda de teste" }).first().click();
+      await page.getByRole("button", { name: "Cancelar venda completa" }).click();
       if (shots) await page.screenshot({ path: join(shots, "cancelamento-venda.png"), animations: "disabled" });
       await page.getByRole("button", { name: "Confirmar cancelamento" }).click();
       await expect(page.locator(".finance-record").getByText(/· Cancelada/).first()).toBeVisible();
+      await page.getByRole("button", { name: "Fechar formulário" }).click();
       for (const [path, title] of [
         ["clientes", "Clientes"],
         ["servicos", "Serviços"],
@@ -736,8 +764,8 @@ try {
         await expect(
           page.getByRole("heading", { name: title, exact: true }),
         ).toBeVisible();
-        for (const width of [320, 360, 390, 430, 768, 1024, 1366, 1920]) {
-          await page.setViewportSize({ width, height: 900 });
+        for (const width of [320, 360, 390, 430, 768, 1024, 1366, 1440, 1920]) {
+          await page.setViewportSize({ width, height: heights[width] ?? 900 });
           if (
             await page.evaluate(
               () => document.documentElement.scrollWidth > innerWidth + 1,
@@ -754,6 +782,15 @@ try {
             });
         }
       }
+      if (shots) {
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.getByRole("link", { name: /^Aparência/ }).click();
+        await expect(page.getByRole("heading", { name: "Aparência", exact: true })).toBeVisible();
+        await expect(page.getByRole("group", { name: "Paleta de cores" })).toBeVisible();
+        await page.screenshot({ path: join(shots, "identidade-mobile.png"), animations: "disabled" });
+        await page.getByRole("link", { name: "Todas as configurações" }).click();
+      }
+      await page.getByRole("link", { name: /Cadastros e sugestões/ }).click();
       await page
         .getByText("Categorias compartilhadas", { exact: true })
         .click();
@@ -775,7 +812,7 @@ try {
     await page.getByRole("button", { name: "Abrir menu da conta" }).click();
     if (await page.evaluate(() => innerWidth < 768))
       await expect(page.locator(".account-nav-toggle")).toBeHidden();
-    await page.getByText("Sair ou trocar de conta").click();
+    await page.getByRole("dialog", { name: "Minha conta" }).getByText("Sair ou trocar de conta").click();
     await expect(page.getByRole("heading", { name: "Entrar" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Loja " + i })).toHaveCount(
       0,

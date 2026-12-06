@@ -11,6 +11,10 @@ import CloudProfessionals, { ProfessionalOptions } from "./CloudProfessionals";
 import CloudRecipe from "./CloudRecipe";
 import CloudCart from "./CloudCart";
 import CloudReport from "./CloudReport";
+import CloudProjection from "./CloudProjection";
+import WorkPanel from "./components/WorkPanel";
+import { Link, NavLink, useSearchParams } from "react-router-dom";
+import { Plus } from "lucide-react";
 import { convert } from "./units";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { CloudCache, Entity, Command } from "./cloud-sync";
@@ -40,6 +44,15 @@ export default function CloudFinance({
         : page === "/vendas"
           ? ["sell"]
           : ["expense", "aporte", "retirada", "prolabore"];
+  const [params, setParams] = useSearchParams();
+  const financeView = params.get("visao") ?? "resumo";
+  const [financeRange, setFinanceRange] = useState(() => {
+    const now = today();
+    return { from: now.slice(0, 7) + "-01", to: now };
+  });
+  const [formOpen, setFormOpen] = useState(false);
+  const [cartOpen, setCartOpen] = useState(false);
+  const [recordId, setRecordId] = useState<string>();
   const [action, choose] = useState(allowed[0]),
     [message, notify] = useState(""),
     [busy, lock] = useState(false);
@@ -48,14 +61,29 @@ export default function CloudFinance({
   const [dropStart, setDropStart] = useState<string>();
   const [newProfessional, setNewProfessional] = useState("");
   const dialog = useRef<HTMLDialogElement>(null);
-  const operationPanel = useRef<HTMLDetailsElement>(null);
+  const requestNew = params.has("novo");
+  useEffect(() => {
+    if (!editable || !requestNew) return;
+    if (page === "/vendas") setCartOpen(true);
+    else setFormOpen(true);
+  }, [editable, page, requestNew]);
+  function closeOperation() {
+    setFormOpen(false);
+    setCartOpen(false);
+    if (params.has("novo")) setParams((current) => {
+      const next = new URLSearchParams(current);
+      next.delete("novo");
+      next.delete("cliente");
+      return next;
+    }, { replace: true });
+  }
   useEffect(() => {
     if (appointment && dialog.current && !dialog.current.open)
       dialog.current.showModal();
   }, [appointment]);
   const [accountFilter, setAccountFilter] = useState("all");
   const [category, setCategory] = useState("");
-  const [newStart, setStart] = useState("");
+  const [newStart, setStart] = useState(() => requestNew ? today() + "T09:00" : "");
   const [filter, setFilter] = useState("");
   const matches = (name?: string) =>
     (name ?? "")
@@ -67,8 +95,13 @@ export default function CloudFinance({
   const charges = records.filter(
     (r) => ["bookings", "bills", "sales"].includes(r.collection) && r.body,
   );
+  const activeRecord = charges.find((r) => r.collection + ":" + r.id === recordId);
   const professionals = records.filter((r) => r.collection === "register" && r.body?.kind === "professional");
   const movements = records.filter((r) => r.collection === "entries" && r.body);
+  const periodMovements = movements.filter(({ body }) => {
+    const date = body?.date?.slice(0, 10);
+    return Boolean(date && financeRange.from && financeRange.to && date >= financeRange.from && date <= financeRange.to);
+  });
   const cash = movements.reduce(
     (v, r) =>
       v +
@@ -133,6 +166,7 @@ export default function CloudFinance({
       resetForm((v) => v + 1);
       setStart("");
       setNewProfessional("");
+      closeOperation();
     } catch (err) {
       notify(String(err));
     } finally {
@@ -558,7 +592,41 @@ export default function CloudFinance({
   }
   return (
     <>
-      {page === "/financeiro" && <CloudReport records={records} cash={cash} />}
+        {editable && page !== "/servicos" && (
+          <div className="operation-toolbar">
+            <button type="button" className="overview-primary" onClick={() => {
+              if (page === "/vendas") setCartOpen(true);
+              else {
+                choose(allowed[0]);
+                if (page === "/agenda" && !newStart) setStart(today() + "T09:00");
+                setFormOpen(true);
+              }
+            }}><Plus size={17} /> {page === "/agenda" ? "Novo atendimento" : page === "/estoque" ? "Novo produto" : page === "/vendas" ? "Nova venda" : "Nova despesa"}</button>
+            {page === "/estoque" && <button type="button" className="secondary" onClick={() => { choose("buy"); setFormOpen(true); }}>Registrar compra</button>}
+            {page === "/vendas" && <button type="button" className="secondary" onClick={() => { choose("sell"); setFormOpen(true); }}>Venda rápida</button>}
+            {page === "/financeiro" && <><NavLink className="secondary" to="?visao=receber">Registrar recebimento</NavLink><button type="button" className="secondary" onClick={() => { choose("aporte"); setFormOpen(true); }}>Outros lançamentos</button></>}
+          </div>
+        )}
+      {page === "/financeiro" && (
+        <>
+          <nav className="view-tabs" aria-label="Visões do financeiro">
+            {[["resumo","Resumo"],["receber","A receber"],["pagar","A pagar"],["contas","Lançamentos"],["planejamento","Planejamento"],["relatorios","Relatórios"]].map(([id,label]) => (
+              <Link key={id} to={"?visao=" + id} className={financeView === id ? "view-active" : "view-link"} aria-current={financeView === id ? "page" : false}>{label}</Link>
+            ))}
+          </nav>
+          {financeView === "resumo" && <div className="module-metrics finance-metrics">
+            {[
+              ["Saldo disponível", cash],
+              ["Recebimentos no período", periodMovements.filter(r => ["sales", "bookings"].includes(r.body?.source ?? "")).reduce((s,r) => s+(r.body?.amount ?? 0),0)],
+              ["Despesas pagas no período", periodMovements.filter(r => r.body?.source === "bills").reduce((s,r)=>s+(r.body?.amount ?? 0),0)],
+              ["A receber", charges.filter(r => r.collection !== "bills" && !["Cancelado","Arquivado","Não compareceu"].includes(r.body?.status ?? "")).reduce((s,r)=>s+Math.max(0,(r.body?.amount ?? 0)-(r.body?.paid ?? 0)),0)],
+              ["A pagar", charges.filter(r => r.collection === "bills" && r.body?.status !== "Cancelado").reduce((s,r)=>s+Math.max(0,(r.body?.amount ?? 0)-(r.body?.paid ?? 0)),0)],
+            ].map(([label,value]) => <div key={label}><span>{label}</span><strong>{money(Number(value))}</strong></div>)}
+          </div>}
+          {["resumo", "relatorios"].includes(financeView) && <CloudReport records={records} cash={cash} range={financeRange} onRange={setFinanceRange} />}
+          {financeView === "planejamento" && <CloudProjection records={records} cash={cash} />}
+        </>
+      )}
       <section className="module-workspace">
         {page === "/estoque" && (
           <div className="module-metrics">
@@ -587,7 +655,7 @@ export default function CloudFinance({
             <option key={unit} value={unit} />
           ))}
         </datalist>
-        {["/estoque", "/vendas", "/financeiro"].includes(page) && (
+        {(page === "/estoque" || page === "/vendas" || (page === "/financeiro" && ["contas","receber","pagar"].includes(financeView))) && (
           <label>
             Pesquisar registros
             <input
@@ -612,8 +680,7 @@ export default function CloudFinance({
                     choose("booking");
                     setStart(date + "T" + time);
                     setNewProfessional(professional);
-                    if (operationPanel.current)
-                      operationPanel.current.open = true;
+                    setFormOpen(true);
                     requestAnimationFrame(() =>
                       document.getElementById("cloud-start")?.focus(),
                     );
@@ -624,16 +691,7 @@ export default function CloudFinance({
         )}
         {editable && page === "/agenda" && <CloudProfessionals records={professionals} enqueue={enqueue} />}
         {editable && page !== "/servicos" && (
-          <details className="operation-panel" ref={operationPanel}>
-            <summary>
-              {page === "/agenda"
-                ? "Novo atendimento"
-                : page === "/estoque"
-                  ? "Cadastro e compra"
-                  : page === "/vendas"
-                    ? "Venda rápida"
-                    : "Novo lançamento"}
-            </summary>
+          <WorkPanel title={page === "/agenda" ? "Novo atendimento" : page === "/estoque" ? "Cadastro e compra" : page === "/vendas" ? "Venda rápida" : "Novo lançamento"} open={formOpen} close={formOpen ? closeOperation : () => {}}>
             <form key={formVersion} onSubmit={save}>
               <fieldset disabled={busy}>
                 <label>
@@ -740,6 +798,7 @@ export default function CloudFinance({
                         key={kind}
                         label={kind === "client" ? "Cliente" : "Serviço"}
                         name={kind}
+                        defaultValue={kind === "client" ? params.get("cliente") ?? "" : ""}
                         required
                         options={records
                           .filter(
@@ -834,21 +893,25 @@ export default function CloudFinance({
                 <button>Registrar operação</button>
               </fieldset>
             </form>
-          </details>
+            <p role="status">{message}</p>
+          </WorkPanel>
         )}
         {editable && page === "/servicos" && (
           <CloudRecipe records={records} enqueue={enqueue} />
         )}
         {editable && page === "/vendas" && (
-          <CloudCart
+          <WorkPanel title="Nova venda" open={cartOpen} close={cartOpen ? closeOperation : () => {}}>
+          {cartOpen && <CloudCart
             items={items}
             clients={records.filter(
               (r) => r.collection === "names" && r.body?.kind === "client",
             )}
             enqueue={enqueue}
-          />
+            done={closeOperation}
+          />}
+          </WorkPanel>
         )}
-        {["/estoque", "/financeiro"].includes(page) && (
+        {(page === "/estoque" || (page === "/financeiro" && ["contas","receber","pagar"].includes(financeView))) && (
           <label>
             Filtrar por categoria
             <select
@@ -1025,7 +1088,7 @@ export default function CloudFinance({
             </div>
           </details>
         )}
-        {["/financeiro", "/agenda", "/vendas"].includes(page) && (
+        {(page === "/agenda" || page === "/vendas" || (page === "/financeiro" && ["contas","receber","pagar"].includes(financeView))) && (
           <h3>
             {page === "/agenda"
               ? "Histórico de atendimentos"
@@ -1034,7 +1097,7 @@ export default function CloudFinance({
                 : "Contas a pagar e a receber"}
           </h3>
         )}
-        {page === "/financeiro" && (
+        {page === "/financeiro" && financeView === "contas" && (
           <label>
             Filtrar contas
             <select
@@ -1049,17 +1112,17 @@ export default function CloudFinance({
           </label>
         )}
         {charges
-          .filter((r) => matches(r.body?.name))
+          .filter((r) => matches(r.body?.name) && (page !== "/financeiro" || !category || r.body?.category === category))
           .filter(
             (r) =>
-              page === "/financeiro" ||
+              (page === "/financeiro" && (financeView === "contas" || (financeView === "receber" && r.collection !== "bills") || (financeView === "pagar" && r.collection === "bills"))) ||
               (page === "/agenda" && r.collection === "bookings") ||
               (page === "/vendas" && r.collection === "sales"),
           )
           .filter(
             (r) =>
               page !== "/financeiro" ||
-              accountFilter === "all" ||
+              financeView !== "contas" || accountFilter === "all" ||
               (accountFilter === "pay" && r.collection === "bills") ||
               (accountFilter === "receive" && r.collection !== "bills") ||
               (accountFilter === "due" &&
@@ -1088,12 +1151,16 @@ export default function CloudFinance({
                 <ChevronRight size={18} />
               </button>
             ) : (
-              renderCharge(r)
+              <button key={r.collection + r.id} type="button" className="appointment-row secondary ledger-row" onClick={() => setRecordId(r.collection + ":" + r.id)}>
+                <span><strong>{r.body?.name}{(r.body?.cancelled || r.body?.status === "Cancelado") && " · Cancelada"}</strong>
+                  <small>{[r.body?.category, r.body?.date?.slice(0,10).split("-").reverse().join("/"), (r.body?.paid ?? 0) >= (r.body?.amount ?? 0) ? "Quitado" : "Em aberto"].filter(Boolean).join(" · ")}</small></span>
+                <b>{money(r.body?.amount ?? 0)}</b><ChevronRight size={17} />
+              </button>
             ),
           )}
         {page === "/agenda" && (
           <dialog
-            className="sheet appointment-sheet"
+            className="sheet work-panel appointment-sheet"
             ref={dialog}
             aria-labelledby="appointment-title"
             onClose={() => {
@@ -1117,6 +1184,10 @@ export default function CloudFinance({
           </dialog>
         )}
 
+        <WorkPanel title={page === "/vendas" ? "Detalhes da venda" : "Detalhes da conta"} open={Boolean(activeRecord)} close={() => setRecordId(undefined)}>
+          {activeRecord && renderCharge(activeRecord)}
+          <p role="status">{message}</p>
+        </WorkPanel>
         <p role="status">{message}</p>
       </section>
     </>

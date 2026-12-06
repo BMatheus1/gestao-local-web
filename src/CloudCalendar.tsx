@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { AgendaCalendar } from "./components/AgendaCalendar";
+import { AgendaCalendar, calendarRange } from "./components/AgendaCalendar";
+import { offsetDate } from "./OverviewCashChart";
 import { today } from "./domain";
 import type { Entity } from "./cloud-sync";
 export default function CloudCalendar({
@@ -17,6 +18,8 @@ export default function CloudCalendar({
     [view, setView] = useState(() =>
       matchMedia("(max-width: 767px)").matches ? "day" : "week",
     );
+  const weekStart = calendarRange(reference, "week").from;
+  const week = Array.from({ length: 7 }, (_, i) => offsetDate(weekStart, i));
   const [service, filterService] = useState(""),
     [status, filterStatus] = useState(""),
     [professional, filterProfessional] = useState("");
@@ -40,6 +43,8 @@ export default function CloudCalendar({
   const appointments = filtered.map(({ body: b, id: calendarId }, id) => ({
     id,
     calendarId,
+    clientLabel: names[indexes.get(b!.client ?? "") ?? -1]?.body?.name ?? b!.name,
+    serviceLabel: names[indexes.get(b!.service ?? "") ?? -1]?.body?.name ?? "",
     start: b!.start!,
     duration: b!.duration ?? 60,
     price: b!.amount ?? 0,
@@ -119,6 +124,12 @@ export default function CloudCalendar({
           </label>
         )}
       </div>
+      {view === "day" && <div className="agenda-week-strip" role="group" aria-label="Selecionar dia da semana">
+        {week.map((day) => <button type="button" key={day} aria-pressed={day === reference} className="secondary" onClick={() => setReference(day)}>
+          <span>{new Date(day + "T12:00:00").toLocaleDateString("pt-BR", { weekday: "short" })}</span>
+          <strong>{day.slice(-2)}</strong>
+        </button>)}
+      </div>}
       <AgendaCalendar
         reference={reference}
         onReference={setReference}

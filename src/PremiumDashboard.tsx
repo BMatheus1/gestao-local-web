@@ -1,10 +1,10 @@
-import OverviewCashChart from "./OverviewCashChart";
+import OverviewCashChart, { offsetDate } from "./OverviewCashChart";
 import OverviewAgenda from "./OverviewAgenda";
 import { Plus, TriangleAlert, CalendarClock } from "lucide-react";
 import { cloudReport } from "./CloudReport";
 import { TrendingUp, ReceiptText } from "lucide-react";
 import { useState } from "react";
-import { NavLink } from "react-router-dom";
+import { NavLink, useSearchParams } from "react-router-dom";
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -38,7 +38,7 @@ const shortcuts = [
 ] as const;
 const initial = {
   shortcuts: shortcuts.slice(0, 4).map(([key]) => String(key)),
-  order: [0, 6, 3, 1, 2, 7, 5, 4],
+  order: [6, 7, 0, 3, 1, 2, 5, 4],
   hidden: [] as number[],
 };
 export default function PremiumDashboard({
@@ -53,6 +53,8 @@ export default function PremiumDashboard({
   name: string;
 }) {
   const key = "gestao-local:dashboard:" + scope;
+  const [params] = useSearchParams();
+  const [period, setPeriod] = useState("month");
   const [prefs, setPrefs] = useState(() => {
     try {
       const p = JSON.parse(localStorage.getItem(key) ?? "null");
@@ -116,7 +118,20 @@ export default function PremiumDashboard({
     )
     .sort((a, b) => (a.body?.start ?? "").localeCompare(b.body?.start ?? ""));
   const date = today();
-  const month = cloudReport(records, date.slice(0, 7) + "-01", date, 0);
+  const start = period === "month" ? date.slice(0, 7) + "-01" : offsetDate(date, 1 - Number(period));
+  const month = cloudReport(records, start, date, 0);
+  const periodDays = Math.round((Date.parse(date) - Date.parse(start)) / 86400000) + 1;
+  const previous = cloudReport(records, offsetDate(start, -periodDays), offsetDate(start, -1), 0);
+  const serviceCounts = new Map<string, number>();
+  for (const row of valid) {
+    const body = row.body;
+    if (row.collection !== "bookings" || body?.status !== "Concluído" || !body.service) continue;
+    const day = body.start?.slice(0, 10) ?? body.date;
+    if (!day || day < start || day > date) continue;
+    serviceCounts.set(body.service, (serviceCounts.get(body.service) ?? 0) + 1);
+  }
+  const totalServices = [...serviceCounts.values()].reduce((sum, count) => sum + count, 0);
+  const topServices = [...serviceCounts].sort((a, b) => b[1] - a[1]).slice(0, 4);
   const upcoming = valid
     .filter(
       (r) =>
@@ -196,16 +211,21 @@ export default function PremiumDashboard({
             {readableDate}
           </p>
           <h1>{name}</h1>
-          <p className="overview-description">Visão geral do estabelecimento</p>
+          <p className="overview-description">Atendimentos, caixa e resultados do seu estabelecimento</p>
         </div>
         <div className="overview-actions">
+          <select aria-label="Período do painel" value={period} onChange={(e) => setPeriod(e.target.value)}>
+            <option value="month">Este mês</option>
+            <option value="7">Últimos 7 dias</option>
+            <option value="30">Últimos 30 dias</option>
+          </select>
           {editable && prefs.shortcuts.includes("/agenda") && (
-            <NavLink className="overview-primary" to="/agenda">
-              <Plus size={17} /> Novo agendamento
+            <NavLink className="overview-primary" to="/agenda?novo=1">
+              <Plus size={17} /> Novo atendimento
             </NavLink>
           )}
-          <details className="overview-preferences">
-            <summary>
+          <details className="overview-preferences" open={params.get("painel") === "personalizar" || undefined}>
+            <summary aria-label="Personalizar painel" title="Personalizar painel">
               <SlidersHorizontal size={17} /> <span>Personalizar painel</span>
             </summary>
             <div className="overview-preferences-popover">
@@ -281,7 +301,10 @@ export default function PremiumDashboard({
       </div>
       <div className="overview-metrics">
         {(allMetrics ? shown : shown.slice(0, 4)).map((id) => {
-          const [label, path, Icon] = indicators[id];
+          const [savedLabel, path, Icon] = indicators[id];
+          const label = id === 6 ? "Faturamento" : id === 7 ? "Despesas" : savedLabel;
+          const prior = id === 6 ? previous.revenue : id === 7 ? previous.expenses : 0;
+          const change = prior > 0 ? ((id === 6 ? month.revenue : month.expenses) - prior) / prior : undefined;
           const hint = [
             "Movimentações registradas",
             "Saldo em aberto",
@@ -307,7 +330,11 @@ export default function PremiumDashboard({
                 </span>
               </div>
               <strong>{values[id]}</strong>
-              <small>{hint}</small>
+              {change === undefined ? <small>{id >= 6 ? "No período selecionado" : hint}</small> : (
+                <small className={(change >= 0) === (id === 6) ? "metric-positive" : "metric-negative"}>
+                  {Intl.NumberFormat("pt-BR", { style: "percent", signDisplay: "exceptZero", maximumFractionDigits: 1 }).format(change)} · período anterior
+                </small>
+              )}
             </NavLink>
           );
         })}
@@ -325,7 +352,7 @@ export default function PremiumDashboard({
                 ([key]) => key !== "/agenda" && prefs.shortcuts.includes(key),
               )
               .map(([key, label]) => (
-                <NavLink key={key} to={key}>
+                <NavLink key={key} to={key + "?novo=1"}>
                   {label}
                   <ArrowUpRight size={14} />
                 </NavLink>
@@ -344,10 +371,23 @@ export default function PremiumDashboard({
         )}
       </div>
       <div className="overview-workbench">
-        <OverviewCashChart records={records} />
+        <OverviewCashChart key={start} records={records} overviewRange={{ from: start, to: date }} />
         <OverviewAgenda records={records} />
       </div>
       <div className="overview-secondary">
+        <section className="overview-card service-performance">
+          <div className="overview-card-head">
+            <div><h2>Serviços mais realizados</h2><p>{totalServices} atendimentos concluídos</p></div>
+            <NavLink className="overview-icon-link" to="/servicos" aria-label="Abrir Serviços"><ArrowUpRight size={17} /></NavLink>
+          </div>
+          {topServices.length ? <ul>{topServices.map(([id, count]) => (
+            <li key={id}>
+              <span>{valid.find((row) => row.collection === "names" && row.id === id)?.body?.name ?? "Serviço arquivado"}</span>
+              <strong>{count}</strong>
+              <progress max={totalServices} value={count} aria-label={count + " atendimentos"} />
+            </li>
+          ))}</ul> : <p className="empty-state">Os serviços concluídos aparecem aqui.</p>}
+        </section>
         <section className="overview-card overview-table">
           <div className="overview-card-head">
             <div>
@@ -390,7 +430,7 @@ export default function PremiumDashboard({
         <section className="overview-card overview-watch">
           <div className="overview-card-head">
             <div>
-              <h2>Operação</h2>
+              <h2>Alertas e pendências</h2>
               <p>Próximos horários e reposições</p>
             </div>
           </div>
