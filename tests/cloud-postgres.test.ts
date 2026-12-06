@@ -43,6 +43,7 @@ beforeAll(async () => {
     "202612060003_offers.sql",
     "202612060004_loyalty.sql",
     "202612060005_client_profile.sql",
+    "202612060006_personal_notifications.sql",
   ])
     await db.exec(await readFile("supabase/migrations/" + file, "utf8"));
   await db.query("insert into auth.users values($1),($2)", [user, other]);
@@ -906,4 +907,95 @@ it("contrata quatro sessões por 220, reserva e consome duas sem novo faturament
  await rpc("gl_loyalty",redeem,op);await rpc("gl_loyalty",redeem,op);await expect(rpc("gl_loyalty",redeem)).rejects.toThrow("insuficientes");
  expect((await record("sales",sale)).body).toMatchObject({amount:22000,paid:11000});
  expect((await db.query("select count(*)::int n from gl_record where workspace=$1 and collection='entries' and body->>'origin'=$2",[w,sale])).rows).toEqual([{n:1}]);
+});
+
+it("isola estado de leitura, inclusive entre duas pessoas do mesmo espaço",async()=>{
+ await login("authenticated",user);
+ const mark=(ws:string,ids:string[],prefs:object)=>db.query("select gl_notification_save($1,$2,$3)",[ws,JSON.stringify(ids),prefs]);
+ await mark(w,["conta/1"],{Financeiro:false});await mark(w,["conta/1"],{lead:15});
+ const mine=await db.query<{preferences:object,seen:object}>("select preferences,seen from gl_notification_state");
+ expect(mine.rows[0].preferences).toMatchObject({Financeiro:false,lead:15});
+ expect(Object.keys(mine.rows[0].seen)).toEqual(["conta/1"]);await expect(mark(foreign,["x"],{})).rejects.toThrow("Acesso");
+ await db.exec("reset role");await db.query("insert into gl_membership values($1,$2,'reader') on conflict do nothing",[w,other]);
+ await login("authenticated",other);
+ expect((await db.query("select seen from gl_notification_state where workspace=$1",[w])).rows).toEqual([]);
+ await mark(w,["outra"],{});await expect(db.query("update gl_notification_state set seen='{}'")).rejects.toThrow();
+ await expect(db.query("select gl_offer($1,$2,$3)",[w,crypto.randomUUID(),{action:"features",target:"features",expected:0,package:false}])).rejects.toThrow("Acesso");
+ await login("authenticated",user);
+});
+it("preserva cadastro com aniversário sem ano, backup de contrato e livros de pontos",async()=>{
+ await login("authenticated",user);
+ const id=crypto.randomUUID();const edit=(birthday:string)=>db.query("select gl_edit($1,$2,'names',$3,0,$4)",[w,crypto.randomUUID(),id,{kind:"client",name:"Teste aniversário",birthday,preferences:"Manhã",contactAllowed:true}]);
+ await expect(edit("02-31")).rejects.toThrow();await edit("02-29");
+ const snap=(await db.query<{snap:{records:{collection:string,id:string,body:Record<string,unknown>}[]}}>("select gl_backup($1) snap",[w])).rows[0].snap;
+ expect(snap.records.find(r=>r.id===id)?.body.birthday).toBe("02-29");
+ expect(snap.records.some(r=>r.body.kind==="pointEvent")).toBe(true);
+ const sale=snap.records.find(r=>r.body.contract);expect(sale).toBeTruthy();
+ const rev=(await db.query<{revision:number}>("select revision from gl_workspace where id=$1",[w])).rows[0].revision;
+ await db.query("select gl_restore($1,$2,$3)",[w,rev,snap]);
+ expect((await db.query("select body from gl_record where workspace=$1 and id=$2 and collection='sales'",[w,sale!.id])).rows[0]).toMatchObject({body:sale!.body});
+});
+
+it("cancela venda mantendo crédito e só registra devolução confirmada, inclusive parcial",async()=>{
+ await login("authenticated",user);
+ const item=crypto.randomUUID(),sale=crypto.randomUUID(),cancel=crypto.randomUUID();
+ await finance({action:"item",target:item,name:"Teste de crédito",amount:5000});await finance({action:"buy",target:item,quantity:1000,amount:2000});
+ await finance({action:"sell",target:item,quantity:1000,paid:3000},sale);
+ const charge=async()=>(await db.query<{revision:number;body:{amount:number;paid:number}}>("select revision,body from gl_record where workspace=$1 and collection='sales' and id=$2",[w,sale])).rows[0];
+ const cmd={action:"saleCredit",target:sale,expected:(await charge()).revision};await finance(cmd,cancel);await finance(cmd,cancel);
+ expect((await charge()).body).toMatchObject({paid:3000,amount:0,status:"Cancelado"});expect((await db.query("select id from gl_record where workspace=$1 and collection='entries' and id=$2",[w,cancel])).rows).toHaveLength(0);
+ await finance({action:"payment",collection:"sales",target:sale,expected:(await charge()).revision,amount:-1000});expect((await charge()).body.paid).toBe(2000);
+ await expect(finance({action:"payment",collection:"sales",target:sale,expected:(await charge()).revision,amount:-2001})).rejects.toThrow("crédito");
+});
+it("concilia devolução integral de compra com pagamento zero, parcial ou total",async()=>{
+ await login("authenticated",user);
+ for(const paid of [0,2500,5000]){
+  const item=crypto.randomUUID(),bill=crypto.randomUUID(),op=crypto.randomUUID();await finance({action:"item",target:item,name:"Produto",amount:9000});
+  await finance({action:"buy",target:item,quantity:2000,amount:5000,paid},bill);
+  const row=async()=>(await db.query<{revision:number;body:{paid:number}}>("select revision,body from gl_record where workspace=$1 and collection='bills' and id=$2",[w,bill])).rows[0];
+  await db.query("select gl_purchase_return($1,$2,$3)",[w,op,{action:"purchaseReturn",target:bill,expected:(await row()).revision,quantity:2000,reason:"Lançamento incorreto"}]);
+  expect((await row()).body).toMatchObject({amount:0,paid,status:"Cancelado"});
+  if(paid){await finance({action:"payment",collection:"bills",target:bill,expected:(await row()).revision,amount:-paid});expect((await row()).body.paid).toBe(0);}
+ }
+});
+it("protege preços contratados, liberação de reserva e encerramento proporcional",async()=>{
+ await login("authenticated",user);
+ const rpc=async(a:string,c:object)=>Number((await db.query<{v:number}>("select "+a+"($1,$2,$3) v",[w,crypto.randomUUID(),c])).rows[0].v);
+ const revision=async(c:string,id:string)=>(await db.query<{v:number}>("select revision v from gl_record where workspace=$1 and collection=$2 and id=$3",[w,c,id])).rows[0]?.v??0;
+ const catalog=crypto.randomUUID(),cli=crypto.randomUUID(),svc=crypto.randomUUID(),sale=crypto.randomUUID(),booking=crypto.randomUUID();
+ for(const [id,kind] of [[cli,"client"],[svc,"service"]])await db.query("select gl_edit($1,$2,'names',$3,0,$4)",[w,crypto.randomUUID(),id,{kind,name:kind,price:10000}]);
+ const config={action:"offer",target:catalog,type:"combo",expected:0,name:"Combo",state:"active",discountKind:"percent",discount:1000,together:"true",lines:[{item:svc,quantity:2}]};
+ await rpc("gl_offer",config);
+ await rpc("gl_offer",{action:"contract",target:sale,offer:catalog,client:cli,expected:await revision("register",catalog),paid:9000,date:"2031-08-01"});
+ await rpc("gl_offer",{...config,discount:5000,expected:await revision("register",catalog)});
+ const book={action:"booking",target:booking,name:"Combo contratado",amount:0,contractId:sale,client:cli,service:svc,start:"2031-08-02T09:00",duration:120,outsideConfirmed:"yes"};
+ await finance(book);
+ const cancel={action:"contractCancel",target:sale,expected:await revision("sales",sale),retained:4500,reason:"Acordo com a cliente"};
+ await expect(rpc("gl_offer",cancel)).rejects.toThrow("Desmarque");
+ await finance({action:"status",collection:"bookings",target:booking,status:"Cancelado",expected:await revision("bookings",booking)});
+ await rpc("gl_offer",cancel);
+ const result=await db.query("select body from gl_record where workspace=$1 and collection='sales' and id=$2",[w,sale]);
+ expect(result.rows[0]).toMatchObject({body:{amount:4500,historicalAmount:18000,paid:9000,status:"Encerrado",contract:{amount:18000}}});
+ await expect(finance({...book,target:crypto.randomUUID()})).rejects.toThrow("Contrato indisponível");
+});
+
+it("recalcula pontos de compra elegível após devolução e restringe ajustes ao proprietário",async()=>{
+ await login("authenticated",user);
+ const sku=crypto.randomUUID(),cli=crypto.randomUUID(),cart=crypto.randomUUID();
+ await db.query("select gl_edit($1,$2,'names',$3,0,$4)",[w,crypto.randomUUID(),cli,{kind:"client",name:"Teste de pontos"}]);
+ await finance({action:"item",target:sku,name:"Participante",amount:1000});
+ await finance({action:"buy",target:sku,quantity:5000,amount:2000,paid:2000});
+ const row=async(col:string,id:string)=>(await db.query<{body:Record<string,number>;revision:number}>("select body,revision from gl_record where workspace=$1 and collection=$2 and id=$3",[w,col,id])).rows[0];
+ const rpc=(cmd:object)=>db.query("select gl_loyalty($1,$2,$3)",[w,crypto.randomUUID(),cmd]);
+ await rpc({action:"loyaltyRules",target:"loyalty-rules",expected:(await row("register","loyalty-rules")).revision,name:"Pontos por consumo",reward:"Benefício",rewardType:"custom",threshold:3,unit:1000,minimum:0,days:30,useLimit:0,model:"spend",services:[],products:JSON.stringify([sku]),discounts:true});
+ await finance({action:"cart",target:cart,client:cli,paid:5000,lines:[{item:sku,quantity:5000}]},cart);
+ const lot="points:sales:"+cart;expect((await row("register",lot)).body.points).toBe(5);
+ await finance({action:"return",target:cart,expected:(await row("sales",cart)).revision,item:sku,quantity:1000,allowance:1000});
+ expect((await row("register",lot)).body.points).toBe(4);
+ await rpc({action:"redeem",target:cli,expected:(await row("register","loyalty-rules")).revision});
+ expect((await row("register",lot)).body.spent).toBe(3);
+ await finance({action:"saleCredit",target:cart,expected:(await row("sales",cart)).revision});expect((await row("register",lot)).body.points).toBe(0);
+ await expect(rpc({action:"redeem",target:cli,expected:(await row("register","loyalty-rules")).revision})).rejects.toThrow("insuficientes");
+ await login("authenticated",other);await expect(rpc({action:"pointsAdjust",target:cli,points:500,reason:"teste"})).rejects.toThrow("Acesso");
+ await login("authenticated",user);await rpc({action:"pointsAdjust",target:cli,points:5,reason:"Correção autorizada"});
 });

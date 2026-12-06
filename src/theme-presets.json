@@ -288,5 +288,25 @@
     "background": "#F7F8F0",
     "surface": "#FFFFFF",
     "text": "#343C26"
+  },
+  {
+    "id": "dark-rose",
+    "name": "Rosé Noturno",
+    "style": "Suaves",
+    "primary": "#E9A9BD",
+    "secondary": "#D3A6AA",
+    "background": "#261C23",
+    "surface": "#332731",
+    "text": "#FCEDF3"
+  },
+  {
+    "id": "deep-ocean",
+    "name": "Oceano Profundo",
+    "style": "Modernos",
+    "primary": "#89D7DA",
+    "secondary": "#A9C2E5",
+    "background": "#101D29",
+    "surface": "#182B3B",
+    "text": "#F1FAFF"
   }
 ]

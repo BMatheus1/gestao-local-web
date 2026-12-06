@@ -29,9 +29,10 @@ begin
   valuation=(stock.body->>'value')::bigint;
   if qty is null or qty<=0 or qty>ordered-returned or qty>onhand or ordered<=0 or original<=0 then raise exception 'Quantidade superior ao saldo da compra ou do estoque'; end if;
   credit=round(original::numeric*(qty+returned)/ordered)-round(original::numeric*returned/ordered);
-  -- Only unwind at original cost when the original purchase is the sole movement.
-  -- After any other movement use current weighted cost. Never rewrite a subsequent sale.
-  if not exists(select 1 from public.gl_record where workspace=w and collection='moves' and id<>purchase.id and body->>'item'=stock.id) then
+  -- The durable receipt bounds the original revision even after a restore.
+  -- Later outbound movements may have consumed the weighted cost of this purchase.
+  if exists(select 1 from public.gl_receipt rec where rec.workspace=w and rec.operation::text=bill.id and rec.request->>'action'='buy' and purchase.revision<=rec.revision)
+     and not exists(select 1 from public.gl_record m where m.workspace=w and m.collection='moves' and m.body->>'item'=stock.id and m.revision>purchase.revision and m.body->>'origin' is distinct from bill.id) then
     removed=credit;
   else
     removed=round(valuation::numeric*qty/onhand);

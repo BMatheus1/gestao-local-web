@@ -56,6 +56,7 @@ export type Entity = {
     service?: string;
     professional?: string;
     cancelled?: boolean;
+    clientName?: string;
     client?: string;
     duration?: number;
     pricing?: { recipe: { item: string; quantity: number }[] };
@@ -70,6 +71,7 @@ export type Entity = {
     threshold?: number;
     points?: number;
     spent?: number;
+    products?:string[];
     services?: {item:string;quantity:number}[];
     useLimit?: number;
     days?:number;
@@ -189,7 +191,7 @@ export async function synchronize(
           .abortSignal(signal);
     signal.throwIfAborted();
     if (result.error) {
-      if (["40001", "P0001", "P0002", "42501"].includes(result.error.code)) {
+      if (result.error.code.startsWith("22") || ["23505","23514","40001", "P0001", "P0002", "42501"].includes(result.error.code)) {
         await db.queue.update(pending.op, { conflict: result.error.message });
         continue;
       }

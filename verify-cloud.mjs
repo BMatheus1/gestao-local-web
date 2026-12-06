@@ -6,7 +6,7 @@ import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { join, dirname, basename } from "node:path";
 import { once } from "node:events";
 import { randomUUID } from "node:crypto";
-const port = process.env.GL_ACCESS_REVIEW ? 46385 : process.env.GL_MOBILE_AGENDA_REVIEW ? 46384 : 46383,
+const port = process.env.GL_COMMERCIAL_REVIEW ? 46386 : process.env.GL_ACCESS_REVIEW ? 46385 : process.env.GL_MOBILE_AGENDA_REVIEW ? 46384 : 46383,
   base = "http://127.0.0.1:" + port;
 const temp = realpathSync(tmpdir()),
   output = mkdtempSync(join(temp, "gestao-local-cloud-test-"));
@@ -58,6 +58,11 @@ try {
     noAccess = false;
   const rows = [[], []];
   const receipts = new Map();
+  const openAccount=async()=>{
+    const profile=page.getByRole("button",{name:"Abrir perfil do estabelecimento"});
+    if(await profile.isVisible())await profile.click();
+    else {await page.getByRole("button",{name:"Abrir navegação"}).click();await page.getByRole("button",{name:"Minha conta",exact:true}).click();}
+  };
   const heights = { 320: 568, 360: 800, 390: 844, 430: 932, 768: 900, 1024: 768, 1366: 768, 1440: 900, 1920: 1080 };
   const date = new Date().toLocaleDateString("en-CA");
   const data = [
@@ -188,10 +193,12 @@ try {
       { collection: "names", id: service, revision: data.length + 2, body: { kind: "service", name: "Hidratação" } },
     );
   }
+  const commercialClient=process.env.GL_COMMERCIAL_REVIEW?(await import("./verify-commercial.mjs")).commercialFixtures(rows[1],date,workspaces[1]):undefined;
   if (process.env.GL_MOBILE_AGENDA_REVIEW) {
     const { seedAgenda } = await import("./verify-mobile-agenda.mjs");
     seedAgenda(rows[1]);
   }
+  const commercialDb=commercialClient?await (await import("./verify-commercial-db.mjs")).commercialDatabase(ids,workspaces,rows):undefined;
   await ctx.routeWebSocket("**/realtime/**", (socket) => {
     socket.close();
   });
@@ -240,6 +247,8 @@ try {
         },
       });
     }
+    if(commercialDb && await commercialDb(route,url,active))return;
+    if(url.pathname.endsWith("gl_notification_state"))return route.fulfill({json:{seen:{},preferences:{}}});
     if (url.pathname.endsWith("gl_membership"))
       return route.fulfill({
         json: noAccess
@@ -247,7 +256,7 @@ try {
           : [
               {
                 workspace: workspaces[active],
-                role: active ? "editor" : "reader",
+                role: active ? (commercialDb?"owner":"editor") : "reader",
                 gl_workspace: { name: "Loja " + active },
               },
             ],
@@ -276,10 +285,10 @@ try {
         const booking = rows[active].filter(r => r.collection === "bookings" && r.id === cmd.target).at(-1);
         if (!booking || booking.revision !== cmd.expected) return route.fulfill({status:409,json:{code:"40001",message:"Conflito de revisão"}});
         rows[active].push({...booking, revision, body: cmd.action === "bookingDelete" ? null : {...booking.body, status: cmd.status}});
-      } else if (cmd.action === "saleCancel") {
+      } else if (cmd.action === "saleCancel" || cmd.action === "saleCredit") {
         const sale = rows[active].find((r) => r.collection === "sales" && r.id === cmd.target);
         if (!sale || sale.revision !== cmd.expected) throw Error("Venda inválida");
-        rows[active].push({ ...sale, revision, body: { ...sale.body, status: "Cancelado", cancelled: true, paid: 0, amount: 0 } });
+        rows[active].push({ ...sale, revision, body: { ...sale.body, status: "Cancelado", cancelled: true, paid: cmd.action==="saleCredit"?sale.body.paid:0, amount: 0 } });
       } else {
         return route.fulfill({ status: 400, json: { message: "Operação de teste ausente" } });
       }
@@ -409,7 +418,7 @@ try {
   await page.getByText("Sair da conta").click();
   noAccess = false;
   await page.goto(base);
-  if (process.env.GL_ACCESS_REVIEW) {
+  if(commercialClient){await (await import("./verify-commercial.mjs")).reviewCommercial(page,base,shots,commercialClient);} else if (process.env.GL_ACCESS_REVIEW) {
     const {reviewAccess}=await import("./verify-access-hours.mjs");
     await reviewAccess({page,ctx,base,shots,build,rows:rows[1],workspace:workspaces[1],user:ids[1]});
   } else for (const [i, email] of ["a@example.test", "b@example.test"].entries()) {
@@ -430,7 +439,7 @@ try {
       await expect(page.locator(".ma-date i[data-event=true]")).toHaveCount(0);
       await expect(page.getByRole("button",{name:"Novo atendimento"})).toHaveCount(0);
       if (shots) await page.screenshot({path:join(shots,"agenda-sem-registros.png")});
-      await page.getByRole("button",{name:"Abrir menu da conta"}).click();
+      await openAccount();
       await page.getByRole("dialog",{name:"Minha conta"}).getByText("Sair da conta").click();
       await expect(page.getByRole("heading",{name:"Entrar"})).toBeVisible();
       continue;
@@ -503,7 +512,7 @@ try {
       const sidebarToggle = page.locator(".desktop-nav .nav-toggle");
       await expect(sidebarToggle).toHaveAccessibleName("Abrir menu");
       if (shots) await page.screenshot({ path: join(shots, "menu-recolhido.png"), animations: "disabled" });
-      await page.getByRole("button", { name: "Abrir menu da conta" }).click();
+      await openAccount();
       const account = page.getByRole("dialog", { name: "Minha conta" });
       if (shots) await account.screenshot({path: join(shots,"perfil-sair.png")});
       await expect(account.getByText("Sair da conta")).toBeVisible();
@@ -533,7 +542,7 @@ try {
       page.getByRole("heading", { name: "Loja " + i }),
     ).toBeVisible();
     if (i) {
-      await expect(page.locator(".sync-pill")).toHaveText("Tudo atualizado");
+      await expect(page.getByRole("button",{name:"Tudo atualizado"})).toBeVisible();
       await page.getByLabel("Nome do estabelecimento").fill("Estúdio Aurea");
       await page
         .getByRole("button", { name: "Continuar", exact: true })
@@ -895,7 +904,7 @@ try {
         await page.setViewportSize({ width: 390, height: 844 });
         await page.getByRole("link", { name: /^Aparência/ }).click();
         await expect(page.getByRole("heading", { name: "Aparência", exact: true })).toBeVisible();
-        await expect(page.getByRole("group", { name: "Paleta de cores" })).toBeVisible();
+        await expect(page.getByRole("region", { name: "Galeria de temas" })).toBeVisible();
         await page.screenshot({ path: join(shots, "identidade-mobile.png"), animations: "disabled" });
         await page.getByRole("link", { name: "Todas as configurações" }).click();
       }
@@ -918,7 +927,7 @@ try {
         page.getByText("Cuidados faciais", { exact: true }),
       ).toBeVisible();
     }
-    await page.getByRole("button", { name: "Abrir menu da conta" }).click();
+    await openAccount();
     if (await page.evaluate(() => innerWidth < 768))
       await expect(page.locator(".account-nav-toggle")).toBeHidden();
     await page.getByRole("dialog", { name: "Minha conta" }).getByText("Sair da conta").click();
@@ -930,7 +939,7 @@ try {
       0,
     );
   }
-  if (!process.env.GL_MOBILE_AGENDA_REVIEW && !process.env.GL_ACCESS_REVIEW) console.log(
+  if (!commercialClient && !process.env.GL_MOBILE_AGENDA_REVIEW && !process.env.GL_ACCESS_REVIEW) console.log(
     "Edge · autenticação simulada, sessão persistente, logout, leitor, recarga offline e troca de conta aprovados.",
   );
 } finally {

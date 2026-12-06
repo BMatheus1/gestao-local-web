@@ -9,6 +9,7 @@ import { practiceSuggestions } from "./aesthetics";
 import { ValuePicker } from "./components/ValuePicker";
 import { units } from "./suggestions";
 import { useCompactAgenda } from "./components/MobileAgenda";
+import {sessionAvailability} from "./CloudOffers";
 import CloudCalendar from "./CloudCalendar";
 import CloudProfessionals, { ProfessionalOptions } from "./CloudProfessionals";
 import CloudRecipe from "./CloudRecipe";
@@ -57,20 +58,21 @@ export default function CloudFinance({
   const [showHistory, setShowHistory] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
-  const [recordId, setRecordId] = useState<string>(params.get("registro")??"");
+  const [recordId, setRecordId] = useState<string|undefined>(params.get("registro")??"");
   useEffect(()=>{if(params.get("registro"))setRecordId(params.get("registro")!)},[params]);
   const [action, choose] = useState(allowed[0]),
     [message, notify] = useState(""),
     [busy, lock] = useState(false);
   const [formVersion, resetForm] = useState(0);
-  const [appointment, setAppointment] = useState<string>(params.get("atendimento")??"");
+  const [appointment, setAppointment] = useState<string|undefined>(params.get("atendimento")??"");
   const [dropStart, setDropStart] = useState<string>();
   const [newProfessional, setNewProfessional] = useState("");
   const [newService, setNewService] = useState("");
   const [bookingClient,setBookingClient]=useState(params.get("cliente")??"");
   const [contractId,setContractId]=useState(params.get("contrato")??"");
-  const contracts=records.filter(r=>r.collection==="sales" && r.body?.contract && r.body.client===bookingClient && r.body.status==="Ativo");
+  const contracts=records.filter(r=>r.collection==="sales" && r.body?.contract && r.body.client===bookingClient && r.body.status==="Ativo" && (!r.body.expires || r.body.expires>=today()));
   const contract=contracts.find(r=>r.id===contractId);
+  const sessions=contract?sessionAvailability(contract,records):[];
   const selectedDuration = contract?.body?.contract?.together ? contract.body.contract.duration : records.find(r => r.collection === "names" && r.id === newService)?.body?.duration ?? 60;
   const dialog = useRef<HTMLDialogElement>(null);
   const requestNew = params.has("novo");
@@ -86,17 +88,16 @@ export default function CloudFinance({
       const next = new URLSearchParams(current);
       next.delete("novo");
       next.delete("cliente");
+      next.delete("contrato");
       return next;
     }, { replace: true });
   }
-  useEffect(() => {
-    if (appointment && dialog.current && !dialog.current.open)
-      { dialog.current.showModal(); dialog.current.scrollTop = 0; }
-  }, [appointment]);
+  useEffect(()=>{if(params.get("atendimento"))setAppointment(params.get("atendimento")!)},[params]);
   const [accountFilter, setAccountFilter] = useState("all");
   const [category, setCategory] = useState("");
   const [newStart, setStart] = useState(() => requestNew ? today() + "T09:00" : "");
   const [filter, setFilter] = useState("");
+  useEffect(()=>{const id=params.get("produto");if(id)document.getElementById("produto-"+id)?.scrollIntoView({block:"center"})},[params,records]);
   const matches = (name?: string) =>
     (name ?? "")
       .toLocaleLowerCase("pt-BR")
@@ -179,7 +180,7 @@ export default function CloudFinance({
         date: today(),
       };
       if (trade && !cmd.target) throw Error("Selecione um produto.");
-      if (!trade && !field("name").trim()) throw Error("Informe a descrição.");
+      if (!trade && !field("name").trim() && !(action==="booking" && newService)) throw Error("Informe a descrição.");
       if (trade) {
         cmd.quantity = convert(
           quantity(field("quantity")),
@@ -187,7 +188,7 @@ export default function CloudFinance({
           items.find((r) => r.id === cmd.target)?.body?.unit ?? "un",
         );
         cmd.paid = cents(field("paid"));
-      } else cmd.name = field("name");
+      } else cmd.name = field("name") || (action==="booking" ? contract?.body?.name ?? records.find(r=>r.id===newService)?.body?.name ?? "" : "");
       if (field("due")) cmd.due = field("due");
       if (action === "item") {
         cmd.unit = field("unit");
@@ -198,6 +199,7 @@ export default function CloudFinance({
       if (action === "item" || action === "expense")
         cmd.category = field("category");
       if (action === "booking") {
+        if (contractId && !contract) throw Error("O contrato não está disponível. Confira a cliente e a validade.");
         if (contract) cmd.contractId=contract.id;
         cmd.client = field("client");
         cmd.service = field("service");
@@ -212,7 +214,7 @@ export default function CloudFinance({
       form.reset();
       resetForm((v) => v + 1);
       setStart("");
-      setNewProfessional("");
+      setNewProfessional("");setBookingClient("");setNewService("");setContractId("");
       closeOperation();
     } catch (err) {
       notify(String(err));
@@ -223,9 +225,13 @@ export default function CloudFinance({
   const selected = charges.find(
     (r) => r.id === appointment && r.collection === "bookings",
   );
+  const selectedId=selected?.id;
   useEffect(() => {
-    if (appointment && !selected && dialog.current?.open) dialog.current.close();
-  }, [appointment, selected]);
+    const sheet=dialog.current;
+    if(!sheet)return;
+    if(selectedId && !sheet.open){sheet.showModal();sheet.scrollTop=0;}
+    if(!selectedId && sheet.open)sheet.close();
+  }, [selectedId]);
   function renderCharge(r: Entity) {
     const paymentHistory = r.collection === "bookings" ? movements.filter(
       ({ body }) => body?.source === "bookings" && body.origin === r.id,
@@ -298,6 +304,7 @@ export default function CloudFinance({
               </div>
             )}
             <div><dt>Observações</dt><dd>{r.body?.notes || "Sem observações"}</dd></div>
+            <div>{r.body?.contractId&&<><dt>Contrato</dt><dd>{records.find(x=>x.collection==="sales"&&x.id===r.body?.contractId)?.body?.name}</dd></>}</div>
             <div><dt>Valor</dt><dd>{money(r.body?.amount ?? 0)}</dd></div>
             <div><dt>Sinal e pagamentos recebidos</dt><dd>{money(paid)}</dd></div>
             <div><dt>{cancelled ? "Crédito disponível" : "Saldo restante"}</dt><dd>{money(cancelled ? paid : (r.body?.amount ?? 0) - paid)}</dd></div>
@@ -425,9 +432,9 @@ export default function CloudFinance({
           )}
         {editable &&
           r.body?.status !== "Arquivado" &&
-          (r.body?.status !== "Cancelado" || r.collection === "bookings" || (r.collection === "bills" && r.body.item && paid > 0)) && (
+          (r.body?.status !== "Cancelado" || r.collection === "bookings" || (r.collection === "sales" && paid>0) || (r.collection === "bills" && r.body.item && paid > 0)) && (
             <>
-              {(!cancelled || paid > 0) && <details open={!booking}><summary><Wallet size={17}/>{cancelled ? "Registrar estorno" : "Registrar pagamento"}</summary><form
+              {!r.body?.contractId && (!cancelled || paid > 0) && <details open={!booking}><summary><Wallet size={17}/>{cancelled ? "Registrar estorno" : "Registrar pagamento"}</summary><form
                 onSubmit={async (e) => {
                   e.preventDefault();
                   const form = e.currentTarget,
@@ -466,12 +473,12 @@ export default function CloudFinance({
                   confirmLabel="Confirmar cancelamento"
                   description={
                     "Confirme que os itens restantes podem voltar ao estoque. O saldo a receber será baixado." +
-                    (r.body?.paid ? ` O caixa registrará um estorno de ${money(r.body.paid)}. Devolva esse valor ao cliente.` : "")
+                    (r.body?.paid ? ` O valor recebido de ${money(r.body.paid)} ficará como crédito. Registre o estorno depois que o dinheiro for devolvido.` : "")
                   }
-                  action={() => enqueue({ action: "saleCancel", target: r.id, expected: r.revision, date: today() })}
+                  action={() => enqueue({ action: "saleCredit", target: r.id, expected: r.revision, date: today() })}
                 />
               )}
-              {r.collection === "sales" && (
+              {r.collection === "sales" && !r.body?.contract && (
                 <form
                   onSubmit={async (e) => {
                     e.preventDefault();
@@ -840,7 +847,7 @@ export default function CloudFinance({
                 ) : (
                   <label>
                     Descrição
-                    <input required name="name" maxLength={120} />
+                    <input required={action!=="booking" || !newService} name="name" maxLength={120} placeholder={action==="booking" ? contract?.body?.name??records.find(r=>r.id===newService)?.body?.name : undefined} />
                   </label>
                 )}
                 {["buy", "sell", "item"].includes(action) && (
@@ -872,6 +879,7 @@ export default function CloudFinance({
                 {action === "booking" && (
                   <>
                     {contracts.length>0 && <label>Forma de atendimento<select value={contract?.id??""} onChange={e=>{setContractId(e.target.value);setNewService("")}}><option value="">Serviço avulso</option>{contracts.map(r=><option key={r.id} value={r.id}>{r.body?.contract?.type==="package"?"Sessão de pacote":"Serviço de combo"} · {r.body?.name}</option>)}</select></label>}
+                    {contract&&<p>{sessions.map(l=>l.name+" · "+l.free+" disponível(is)").join(" / ")}</p>}
                     {(["client", "service"] as const).map((kind) => (
                       <ValuePicker
                         key={kind==="service"?kind+(contract?.id??""):kind}
@@ -883,7 +891,7 @@ export default function CloudFinance({
                         options={records
                           .filter(
                             (r) =>
-                              r.collection === "names" && r.body?.kind === kind && (kind==="client" || !contract || contract.body?.contract?.lines.some(l=>l.item===r.id)),
+                              r.collection === "names" && r.body?.kind === kind && (kind==="client" || !contract || sessions.some(l=>l.item===r.id && l.free>0)),
                           )
                           .map((r) => ({
                             value: r.id,
@@ -1018,7 +1026,7 @@ export default function CloudFinance({
         </div>}
         {page === "/estoque" && visibleItems
             .map((r) => (
-              <article key={r.id} className="inventory-card">
+              <article id={"produto-"+r.id} key={r.id} className="inventory-card">
                 <div className="stock-product-head">
                   <div>
                     <h3>{r.body!.name}</h3>

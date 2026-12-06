@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import ThemeGallery from "./ThemeGallery";
 import { Check, Palette, ScanFace, Store } from "lucide-react";
 import type { CloudCache, Entity } from "./cloud-sync";
@@ -32,7 +32,8 @@ export default function CloudIdentity({
 }) {
   const current = entity?.body;
   const original = decodePractice(current?.segment);
-  const [draft, setDraft] = useState({
+  const identityForm=useRef<HTMLFormElement>(null);
+  const [draft, updateDraft] = useState({
     name: current?.name ?? name,
     displayName: current?.displayName ?? "",
     secondary: current?.secondary ?? "",
@@ -40,6 +41,10 @@ export default function CloudIdentity({
     theme: current?.theme ?? "light",
     accent: current?.accent ?? "",
   });
+  function setDraft(next:typeof draft){
+    updateDraft(next);
+    identityForm.current?.dispatchEvent(new Event("input",{bubbles:true}));
+  }
   const [logo, setLogo] = useState(current?.logo ?? null),
     [message, notify] = useState(""),
     [busy, setBusy] = useState(false);
@@ -139,7 +144,7 @@ export default function CloudIdentity({
           </Button>
         ))}
       </div>}
-      <form onSubmit={save}>
+      <form ref={identityForm} onSubmit={save}>
         <div className="identity-fields" hidden={stage !== "business"}>
           <label>
             Nome do estabelecimento
@@ -238,6 +243,7 @@ export default function CloudIdentity({
                 setDraft({
                   ...draft,
                   theme: e.target.value === "dark" ? "dark" : "light",
+                  palette:e.target.value==="dark"?"midnight-gold":(draft.theme==="dark"?"golden-white":draft.palette),accent:"",secondary:"",
                 })
               }
             >

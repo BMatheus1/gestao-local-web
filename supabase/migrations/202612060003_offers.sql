@@ -39,6 +39,7 @@ begin
         mins=mins+units*coalesce((service->>'duration')::int,60);
         cost=cost+units*coalesce((service->>'cost')::bigint,0);
       end loop;
+      if feature='combo' and (cmd->>'together')::boolean and mins>1440 then raise exception 'Combo excede a duração de um atendimento';end if;
       discount=(cmd->>'discount')::bigint;
       if cmd->>'discountKind'='percent' then
         if discount not between 0 and 10000 then raise exception 'Percentual inválido';end if;
@@ -62,7 +63,7 @@ begin
       terms=terms||jsonb_build_array(jsonb_build_object('date',(booked+make_interval(months=>i-1))::date,'amount',price/parts+case when i<=price%parts then 1 else 0 end));
     end loop;
     if (product.body->>'validDays')::int>0 then expires=booked+(product.body->>'validDays')::int;end if;
-    data=jsonb_strip_nulls(jsonb_build_object('discount',discount+(product.body->>'discount')::bigint,'name',product.body->>'name','offer',product.id,'contract',product.body,'client',cmd->>'client','amount',price,'paid',deposit,'date',booked,'due',booked,'parts',terms,'expires',expires,'notes',cmd->>'notes','status','Ativo','cost',0));
+    data=jsonb_strip_nulls(jsonb_build_object('discount',discount+(product.body->>'discount')::bigint,'name',product.body->>'name','offer',product.id,'contract',product.body,'clientName',(select body->>'name' from public.gl_record where workspace=w and collection='names' and id=cmd->>'client'),'client',cmd->>'client','amount',price,'paid',deposit,'date',booked,'due',booked,'parts',terms,'expires',expires,'notes',cmd->>'notes','status','Ativo','cost',0));
     rev=gl_private.write_record(w,'sales',k,data);
     if deposit>0 then perform gl_private.write_record(w,'entries',op::text,jsonb_build_object('source','sales','origin',k,'amount',deposit,'date',booked));end if;
   elsif a='contractCancel' then
@@ -80,6 +81,78 @@ begin
 end $$;
 revoke all on function public.gl_offer(uuid,uuid,jsonb) from public,anon;
 grant execute on function public.gl_offer(uuid,uuid,jsonb) to authenticated;
+
+create function gl_private.close_sale(w uuid, op uuid, target text, expected bigint, opdate date, refund boolean)
+returns bigint language plpgsql set search_path='' as $$
+declare
+ sale public.gl_record;
+ stock public.gl_record;
+ b jsonb;
+ line jsonb;
+ completed_lines jsonb:='[]';
+ sold bigint;
+ returned bigint;
+ restocked bigint;
+ original_cost bigint;
+ restored_cost bigint;
+ total_cost bigint:=0;
+ oldpaid bigint;
+ line_number integer:=0;
+ movement_id text;
+begin
+ select * into strict sale from public.gl_record
+  where workspace=w and collection='sales' and id=target and body is not null;
+ if sale.revision is distinct from expected then raise exception 'Conflito de revisão' using errcode='40001';end if;
+ b=sale.body;
+ if b->>'status'='Cancelado' or b->>'cancelled'='true' then raise exception 'Venda já cancelada';end if;
+ if b->'lines' is null and b->>'item' is not null then
+  b=b||jsonb_build_object('lines',jsonb_build_array(jsonb_build_object(
+   'item',b->'item','name',b->'name','quantity',b->'quantity','cost',b->'cost')));
+ end if;
+ if jsonb_typeof(b->'lines') is distinct from 'array' then raise exception 'Itens da venda inválidos';end if;
+ if jsonb_array_length(b->'lines')=0 then raise exception 'Venda sem itens';end if;
+ for line in select value from jsonb_array_elements(b->'lines') loop
+  line_number=line_number+1;
+  sold=(line->>'quantity')::bigint;
+  returned=coalesce((line->>'returned')::bigint,0);
+  original_cost=(line->>'cost')::bigint;
+  if sold is null or sold<=0 or returned not between 0 and sold or original_cost is null or original_cost<0 then
+   raise exception 'Histórico da venda incompleto';
+  end if;
+  restocked=sold-returned;
+  if restocked>0 then
+   restored_cost=original_cost-round(original_cost::numeric*returned/sold);
+   total_cost=total_cost+restored_cost;
+   select * into strict stock from public.gl_record
+    where workspace=w and collection='items' and id=line->>'item' and body is not null;
+   movement_id=op::text||':'||line_number;
+   if exists(select 1 from public.gl_record where workspace=w and collection='moves' and id=movement_id) then
+    raise exception 'Identificador já utilizado';
+   end if;
+   perform gl_private.write_record(w,'items',stock.id,stock.body||jsonb_build_object(
+    'quantity',(stock.body->>'quantity')::bigint+restocked,
+    'value',(stock.body->>'value')::bigint+restored_cost));
+   perform gl_private.write_record(w,'moves',movement_id,jsonb_build_object(
+    'item',stock.id,'quantity',restocked,'cost',restored_cost,'date',opdate,'origin',target));
+  end if;
+  completed_lines=completed_lines||jsonb_build_array(line||jsonb_build_object('returned',sold));
+ end loop;
+ oldpaid=coalesce((b->>'paid')::bigint,0);
+ if oldpaid>0 and refund then
+  perform gl_private.write_record(w,'entries',op::text,jsonb_build_object(
+   'source','sales','origin',target,'amount',-oldpaid,'date',opdate));
+ end if;
+ return gl_private.write_record(w,'sales',target,b||jsonb_build_object(
+  'status','Cancelado','cancelled',true,'cancelledDate',opdate,'lines',completed_lines,'paid',case when refund then 0 else oldpaid end,'amount',0,
+  'historicalAmount',coalesce(b->'historicalAmount',b->'amount'),
+  'adjustments',coalesce(b->'adjustments','[]')||jsonb_build_array(jsonb_build_object(
+   'date',opdate,'cost',-total_cost,'revenue',-(b->>'amount')::bigint))));
+end $$;
+revoke all on function gl_private.close_sale(uuid,uuid,text,bigint,date,boolean) from public,anon,authenticated;
+
+create or replace function gl_private.cancel_sale(w uuid, op uuid, target text, expected bigint, opdate date) returns bigint language sql set search_path='' as $$
+ select gl_private.close_sale(w,op,target,expected,opdate,true);
+$$;
 
 -- Validate session entitlements wherever ordinary financial or calendar actions enter.
 alter function public.gl_finance(uuid,uuid,jsonb) rename to gl_finance_hours;
@@ -117,7 +190,22 @@ begin
     if cmd->>'status' is distinct from 'Cancelado' or coalesce(length(trim(cmd->>'reason')),0) not between 1 and 250 then raise exception 'Corrija a baixa informando o motivo';end if;
   end if;
   if a='status' and b ? 'contractId' and b->>'status' in ('Cancelado','Arquivado') and cmd->>'status'='Concluído' then raise exception 'Reserve a sessão antes de concluir';end if;
-  if a in ('saleCancel','return') and exists(select 1 from public.gl_record where workspace=w and collection='sales' and id=k and body ? 'contract') then raise exception 'Utilize o encerramento de contrato';end if;
+  if a in ('saleCredit','saleCancel','return') and exists(select 1 from public.gl_record where workspace=w and collection='sales' and id=k and body ? 'contract') then raise exception 'Utilize o encerramento de contrato';end if;
+  if a='saleCredit' or (a='payment' and cmd->>'collection'='sales' and exists(select 1 from public.gl_record where workspace=w and collection='sales' and id=k and body->>'status'='Cancelado' and (body->>'paid')::bigint>0)) then
+    if op is null or exists(select 1 from public.gl_record where workspace=w and id=op::text and collection in ('entries','audit')) then raise exception 'Identificador já utilizado';end if;
+    if a='saleCredit' then
+      rev=gl_private.close_sale(w,op,k,(cmd->>'expected')::bigint,coalesce((cmd->>'date')::date,current_date),false);
+    else
+      select body,revision into strict b,rev from public.gl_record where workspace=w and collection='sales' and id=k;
+      if rev is distinct from (cmd->>'expected')::bigint then raise exception 'Conflito de revisão' using errcode='40001';end if;
+      qty=(cmd->>'amount')::bigint;
+      if qty is null or qty>=0 or -qty>(b->>'paid')::bigint then raise exception 'Estorno superior ao crédito';end if;
+      perform gl_private.write_record(w,'entries',op::text,jsonb_build_object('source','sales','origin',k,'amount',qty,'date',coalesce((cmd->>'date')::date,current_date)));
+      rev=gl_private.write_record(w,'sales',k,b||jsonb_build_object('paid',(b->>'paid')::bigint+qty));
+    end if;
+    perform gl_private.write_record(w,'audit',op::text,jsonb_build_object('action',a,'origin',k,'member',auth.uid(),'date',current_date,'at',clock_timestamp()));
+    insert into public.gl_receipt values(w,op,cmd,rev);return rev;
+  end if;
   rev=gl_private.gl_finance_hours(w,op,cmd);
   if a='status' and b ? 'contractId' and b->>'status'='Concluído' and cmd->>'status'='Cancelado' then
     -- A session correction releases entitlement. Physical supplies already used remain consumed.

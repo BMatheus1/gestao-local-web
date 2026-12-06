@@ -63,6 +63,11 @@ export function ValuePicker({
     [own, setOwn] = useState(false);
   const id = useId(),
     triggerId = useId();
+  function selectValue(next:string){
+    setValue(next);
+    onValueChange?.(next);
+    document.getElementById(triggerId)?.closest("form")?.dispatchEvent(new Event("input",{bubbles:true}));
+  }
   const filtered = options.filter((option) =>
     option.label
       .toLocaleLowerCase("pt-BR")
@@ -113,8 +118,7 @@ export function ValuePicker({
                 <button
                   type="button"
                   onClick={() => {
-                    setValue("");
-                    onValueChange?.("");
+                    selectValue("");
                     close();
                   }}
                 >
@@ -128,8 +132,7 @@ export function ValuePicker({
                   aria-pressed={value === option.value}
                   onClick={() => {
                     setOwn(false);
-                    setValue(option.value);
-                    onValueChange?.(option.value);
+                    selectValue(option.value);
                     close();
                   }}
                 >
@@ -142,8 +145,7 @@ export function ValuePicker({
                   type="button"
                   onClick={() => {
                     setOwn(true);
-                    setValue("");
-                    onValueChange?.("");
+                    selectValue("");
                     close();
                     requestAnimationFrame(() =>
                       document.getElementById(id)?.focus(),

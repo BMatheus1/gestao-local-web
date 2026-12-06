@@ -77,3 +77,5 @@ A interface online cobre os comandos descritos acima. Ainda há diferenças em r
 ## Histórico
 
 Em 4 de dezembro de 2026 a base local d9cf52f recebeu quatro migrations, cliente Supabase, fila por estabelecimento, autorização por papel, relatórios online, backup Drive, atualização da PWA e importação seletiva de nomes por Excel. A validação do formato de configuração e o adaptador de upload e leitura verificada do Drive foram adaptados do Meu Ateliê.
+
+A rodada comercial e a ordem das cinco migrations incrementais estão no [relatório de homologação comercial](HOMOLOGACAO-COMERCIAL.md).

@@ -404,7 +404,7 @@ export default function CloudDirectory({
       )}
       {page==="/servicos" && <CloudCalculator records={records} apply={editable?async e=>{await db.enqueue(e);refresh(t=>t+1)}:undefined}/>}
       {page==="/servicos" && offerTabs.length>0 && <nav className="segmented" aria-label="Catálogo"><Link to="/servicos">Serviços</Link>{offerTabs.map(t=><Link key={t} aria-current={offerTab===t?"page":undefined} to={"?oferta="+t}>{t==="combo"?"Combos":"Pacotes"}</Link>)}</nav>}
-      {offerTab && <CloudOffers key={offerTab} type={offerTab} records={records} send={editable?send:undefined} enabled={!!features?.body?.[offerTab]}/>}
+      {offerTab && <CloudOffers key={offerTab} initialClient={params.get("cliente")??""} type={offerTab} records={records} send={editable?send:undefined} enabled={!!features?.body?.[offerTab]}/>}
       {editable && directory && !offerTab && (
         <WorkPanel title={edit ? "Editar " + entryName : "Novo " + entryName} open={entryOpen} close={entryOpen ? closeEntry : () => {}}>
         <form
@@ -656,9 +656,10 @@ export default function CloudDirectory({
               {kind === "client" && (
                 <details className="directory-history" open={params.get("cliente")===r.id || undefined}>
                   <summary><History size={17}/>Histórico e contato</summary>
+                  <CustomerProfile row={r} records={records} studio={identity?.body?.name??name} editable={editable}/>
                   <CloudLoyalty records={records} owner={role==="owner"} send={editable?send:undefined} client={r.id}/>
                   {records.filter(x=>x.collection==="sales" && x.body?.contract && x.body.client===r.id).map(x=><ContractCard row={x} records={records} key={x.id} send={editable?send:undefined}/>)}
-                  <CustomerProfile row={r} records={records} studio={identity?.body?.name??name} editable={editable}/>
+                  {editable && features?.body?.package && <Link to={"/servicos?oferta=package&cliente="+r.id}>Contratar pacote</Link>}
                 </details>
               )}
             </article>

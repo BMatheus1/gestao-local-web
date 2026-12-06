@@ -52,6 +52,7 @@ export function cloudReport(
       within(b.date ?? b.due)
     )
       expenses += b.amount ?? 0;
+    if(collection==="bookings" && b.contractId && b.status!=="Concluído" && within(b.start??b.date))cost+=b.materialCost??0;
     if (collection === "moves" && within(b.date)) cost += b.purchaseVariance ?? 0;
     if (collection === "entries" && within(b.date))
       flow += cashDirection(b.source) * (b.amount ?? 0);

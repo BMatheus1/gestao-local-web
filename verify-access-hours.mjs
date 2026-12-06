@@ -246,7 +246,8 @@ export async function reviewAccess({
   ).toBeVisible();
   await switcher.selectOption(workspace);
   await expect(page.getByRole("heading", { name: primaryName })).toBeVisible();
-  await button("Abrir menu da conta").click();
+  await page.setViewportSize({width:1366,height:768});
+  await button("Abrir perfil do estabelecimento").click();
   await button("Trocar estabelecimento").click();
   await switcher.selectOption(alternate);
   await expect(page.locator(".preparation")).toContainText(
@@ -257,7 +258,8 @@ export async function reviewAccess({
     page.getByRole("heading", { name: "Espaço alternativo" }),
   ).toBeVisible();
   await expect(page.locator(".app-shell")).not.toContainText(primaryName);
-  await button("Abrir menu da conta").click();
+  await page.setViewportSize({width:1366,height:768});
+  await button("Abrir perfil do estabelecimento").click();
   await button("Trocar estabelecimento").click();
   await switcher.selectOption(workspace);
   await expect(page.getByRole("heading", { name: primaryName })).toBeVisible();
@@ -298,7 +300,7 @@ export async function reviewAccess({
   await matrix("agenda", ".module-workspace");
   await page.goto(base + "/configuracoes?secao=sync");
   const check = button("Verificar atualização do aplicativo"),
-    toast = page.locator(".update-toast");
+    toast = page.locator(".version-dialog");
   await check.click();
   await expect(toast).toContainText("Você está na versão atual");
   await button("Fechar aviso").click();
@@ -306,8 +308,12 @@ export async function reviewAccess({
   await page.evaluate(async () => {
     await (await navigator.serviceWorker.ready).update();
   });
+  await expect(page.getByRole("button",{name:/Nova versão disponível/})).toBeVisible({timeout:15000});
+  await expect(toast).not.toBeVisible();
+  await screenshot("indicador-nova-versao");
+  await check.click();
   await expect(toast).toContainText("Uma nova versão", { timeout: 15000 });
-  await matrix("atualizacao", ".update-toast");
+  await matrix("atualizacao", ".version-dialog");
   await button("Mais tarde").click();
   await expect(toast).not.toBeVisible();
   await page.reload();
@@ -317,8 +323,7 @@ export async function reviewAccess({
   await expect(toast).toContainText("Uma nova versão");
   await button("Fechar aviso").click();
   await expect(toast).not.toBeVisible();
-  // Open a real editable form while the waiting worker remains available.
-  await check.click();
+  // Edit a real form, then open the waiting version via the compact indicator.
   await page
     .locator(".settings-nav")
     .getByRole("link", { name: /Estabelecimento/ })
@@ -328,6 +333,8 @@ export async function reviewAccess({
     .locator(".hours-editor")
     .getByLabel("Intervalo entre atendimentos (minutos)")
     .fill("20");
+  await page.getByRole("button",{name:/Nova versão disponível/}).click();
+  await button("Ver atualização").click();
   await button("Atualizar agora").click();
   await expect(toast).toContainText("formulário");
   await page.goto(base + "/configuracoes?secao=sync");
@@ -386,6 +393,10 @@ export async function reviewAccess({
   await page.evaluate(async () => {
     await (await navigator.serviceWorker.ready).update();
   });
+  await expect(page.getByRole("button",{name:/Nova versão disponível/})).toBeVisible({timeout:15000});
+  await expect(toast).not.toBeVisible();
+  await screenshot("indicador-nova-versao");
+  await check.click();
   await expect(toast).toContainText("Uma nova versão", { timeout: 15000 });
   await button("Fechar aviso").click();
   await page.clock.install();
