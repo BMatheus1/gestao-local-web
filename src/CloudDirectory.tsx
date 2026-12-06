@@ -1,3 +1,5 @@
+import CloudLoyalty from "./CloudLoyalty";
+import CloudOffers, {Features, ContractCard} from "./CloudOffers";
 import { History } from "lucide-react";
 import { NotebookPen } from "lucide-react";
 import CategorySettings, { categoryOptions } from "./CategorySettings";
@@ -64,6 +66,7 @@ export default function CloudDirectory({
   const settingsNav = [
     ["business", "Estabelecimento", "Nome, contato e responsável", Store],
     ["appearance", "Aparência", "Logo, cores e tema", Palette],
+    ["features","Funcionalidades opcionais","Combos, pacotes e fidelidade",Layers3],
     ["personal", "Personalização", "Indicadores e atalhos", SlidersHorizontal],
     ["practice", "Cadastros e sugestões", "Áreas de atuação e categorias", Layers3],
     ["account", "Conta e segurança", "Conta conectada e permissões", ShieldCheck],
@@ -251,6 +254,10 @@ export default function CloudDirectory({
       notify("Já existe uma alteração pendente para este registro.");
     }
   }
+  const features=records.find(r=>r.collection==="register" && r.id==="features");
+  const offerTabs=(["combo","package"] as const).filter(type=>features?.body?.[type] || records.some(r=>r.body?.type===type || r.body?.contract?.type===type));
+  const offerTab=page==="/servicos"?offerTabs.find(type=>type===params.get("oferta")):undefined;
+  const send=async (cmd:import("./cloud-sync").Command)=>{await db.enqueueCommand(cmd);refresh(t=>t+1)};
   const storedIdentity = records.find((r) => r.collection === "identity");
   const identity = (storedIdentity?.revision ?? -1) >= (visual?.identity?.revision ?? -1) ? storedIdentity : visual?.identity;
   const clientBookings = useMemo(() => {
@@ -304,7 +311,7 @@ export default function CloudDirectory({
               "/configuracoes": "Configurações",
             }[page] ?? "Página não encontrada"
           }
-          actions={editable && directory ? <button type="button" className="overview-primary" onClick={openEntry}><Plus size={17} /> Novo {entryName}</button> : undefined}
+          actions={editable && directory && !offerTab ? <button type="button" className="overview-primary" onClick={openEntry}><Plus size={17} /> Novo {entryName}</button> : undefined}
           description={
             {
               "/agenda": "Calendário, horários e atendimentos",
@@ -362,6 +369,8 @@ export default function CloudDirectory({
             {editable && settingsPage === "practice" && identity?.body && (
               <CategorySettings identity={identity} db={db} changed={() => refresh((t) => t + 1)} />
             )}
+            {settingsPage === "features" && <CloudLoyalty key={records.find(r=>r.id==="loyalty-rules")?.revision} records={records} owner={role==="owner"} send={send}/>}
+            {settingsPage === "features" && <Features entry={features} owner={role==="owner"} send={send}/>}
             {settingsPage === "personal" && (
               <NavLink className="settings-inline-link" to="/?painel=personalizar">Escolher indicadores e atalhos <ArrowRight size={16} /></NavLink>
             )}
@@ -385,7 +394,9 @@ export default function CloudDirectory({
           </div>
         </div>
       )}
-      {editable && directory && (
+      {page==="/servicos" && offerTabs.length>0 && <nav className="segmented" aria-label="Catálogo"><Link to="/servicos">Serviços</Link>{offerTabs.map(t=><Link key={t} aria-current={offerTab===t?"page":undefined} to={"?oferta="+t}>{t==="combo"?"Combos":"Pacotes"}</Link>)}</nav>}
+      {offerTab && <CloudOffers key={offerTab} type={offerTab} records={records} send={editable?send:undefined} enabled={!!features?.body?.[offerTab]}/>}
+      {editable && directory && !offerTab && (
         <WorkPanel title={edit ? "Editar " + entryName : "Novo " + entryName} open={entryOpen} close={entryOpen ? closeEntry : () => {}}>
         <form
           className="directory-form"
@@ -527,7 +538,7 @@ export default function CloudDirectory({
         </form>
         </WorkPanel>
       )}
-      {directory && (
+      {directory && !offerTab && (
         <div className="directory-toolbar">
         <label className="directory-search">
           Buscar {kind === "client" ? "clientes" : "serviços"}
@@ -546,11 +557,11 @@ export default function CloudDirectory({
         )}
         </div>
       )}
-      {directory &&
+      {directory && !offerTab &&
         !records.some(
           (r) => r.collection === "names" && r.body?.kind === kind,
         ) && <section className="directory-empty"><span className="brand-mark">{kind === "client" ? <Users size={19} /> : <BriefcaseBusiness size={19} />}</span><h2>Nenhum {entryName} cadastrado</h2>{editable && <button type="button" className="secondary" onClick={openEntry}>Adicionar {entryName}</button>}</section>}
-      {directory &&
+      {directory && !offerTab &&
         records
           .filter(
             (r) =>
@@ -629,6 +640,8 @@ export default function CloudDirectory({
               {kind === "client" && (
                 <details className="directory-history">
                   <summary><History size={17}/>Histórico e contato</summary>
+                  <CloudLoyalty records={records} owner={role==="owner"} send={editable?send:undefined} client={r.id}/>
+                  {records.filter(x=>x.collection==="sales" && x.body?.contract && x.body.client===r.id).map(x=><ContractCard row={x} records={records} key={x.id} send={editable?send:undefined}/>)}
                   {r.body?.notes && <p>{r.body.notes}</p>}
                   {editable && <NavLink className="secondary" to={"/agenda?novo=1&cliente=" + encodeURIComponent(r.id)}>Agendar atendimento</NavLink>}
                   {r.body?.phone &&
@@ -697,7 +710,7 @@ export default function CloudDirectory({
         ))}
       {["/financeiro", "/estoque", "/vendas", "/servicos", "/agenda"].includes(
         page,
-      ) && (
+      ) && !offerTab && (
         <CloudFinance
           key={page}
           page={page}

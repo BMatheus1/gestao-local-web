@@ -66,7 +66,11 @@ export default function CloudFinance({
   const [dropStart, setDropStart] = useState<string>();
   const [newProfessional, setNewProfessional] = useState("");
   const [newService, setNewService] = useState("");
-  const selectedDuration = records.find(r => r.collection === "names" && r.id === newService)?.body?.duration ?? 60;
+  const [bookingClient,setBookingClient]=useState(params.get("cliente")??"");
+  const [contractId,setContractId]=useState(params.get("contrato")??"");
+  const contracts=records.filter(r=>r.collection==="sales" && r.body?.contract && r.body.client===bookingClient && r.body.status==="Ativo");
+  const contract=contracts.find(r=>r.id===contractId);
+  const selectedDuration = contract?.body?.contract?.together ? contract.body.contract.duration : records.find(r => r.collection === "names" && r.id === newService)?.body?.duration ?? 60;
   const dialog = useRef<HTMLDialogElement>(null);
   const requestNew = params.has("novo");
   useEffect(() => {
@@ -193,6 +197,7 @@ export default function CloudFinance({
       if (action === "item" || action === "expense")
         cmd.category = field("category");
       if (action === "booking") {
+        if (contract) cmd.contractId=contract.id;
         cmd.client = field("client");
         cmd.service = field("service");
         if (!cmd.client || !cmd.service)
@@ -201,7 +206,7 @@ export default function CloudFinance({
         cmd.duration = Number(field("duration"));
         cmd.professional = field("professional");
       }
-      if (action !== "sell") cmd.amount = cents(field("amount"));
+      if (action !== "sell") cmd.amount = action==="booking" && contract ? 0 : cents(field("amount"));
       await enqueue(cmd);
       form.reset();
       resetForm((v) => v + 1);
@@ -302,6 +307,7 @@ export default function CloudFinance({
             description={`O horário será liberado e o atendimento ficará no histórico como cancelado. ${paid ? `O valor recebido de ${money(paid)} ficará como crédito. Para devolver, registre o estorno no atendimento.` : "A previsão de recebimento será retirada."}`}
             action={() => changeStatus("Cancelado")} />}
           {activeBooking && r.body?.status === "Agendado" && <button className="secondary" onClick={() => changeStatus("Confirmado").catch(err => notify(String(err)))}><CalendarCheck2 size={17}/>Confirmar</button>}
+          {r.body?.contractId && r.body.status==="Concluído" && <details><summary>Corrigir baixa da sessão</summary><form onSubmit={async e=>{e.preventDefault();const f=new FormData(e.currentTarget);try{await enqueue({action:"status",collection:"bookings",target:r.id,expected:r.revision,status:"Cancelado",reason:String(f.get("reason"))})}catch(err){notify(String(err))}}}><p>A sessão voltará ao contrato. Materiais já utilizados continuam no histórico físico.</p><label>Motivo<input name="reason" required maxLength={250}/></label><button>Confirmar correção</button></form></details>}
           {activeBooking && <button className="secondary" onClick={() => changeStatus("Concluído").catch(err => notify(String(err)))}><CheckCheck size={17}/>Concluir atendimento</button>}
 
         </div>}
@@ -452,7 +458,7 @@ export default function CloudFinance({
                 </select>
                 <button>Salvar movimentação</button>
               </form></details>}
-              {r.collection === "sales" && !r.body?.cancelled && (
+              {r.collection === "sales" && !r.body?.contract && !r.body?.cancelled && (
                 <ConfirmAction
                   title="Cancelar venda completa"
                   triggerLabel="Cancelar venda completa"
@@ -864,18 +870,19 @@ export default function CloudFinance({
                 )}
                 {action === "booking" && (
                   <>
+                    {contracts.length>0 && <label>Forma de atendimento<select value={contract?.id??""} onChange={e=>{setContractId(e.target.value);setNewService("")}}><option value="">Serviço avulso</option>{contracts.map(r=><option key={r.id} value={r.id}>{r.body?.contract?.type==="package"?"Sessão de pacote":"Serviço de combo"} · {r.body?.name}</option>)}</select></label>}
                     {(["client", "service"] as const).map((kind) => (
                       <ValuePicker
-                        key={kind}
+                        key={kind==="service"?kind+(contract?.id??""):kind}
                         label={kind === "client" ? "Cliente" : "Serviço"}
                         name={kind}
-                        defaultValue={kind === "client" ? params.get("cliente") ?? "" : newService}
-                        onValueChange={kind === "service" ? setNewService : undefined}
+                        defaultValue={kind === "client" ? bookingClient : newService}
+                        onValueChange={kind === "service" ? setNewService : (id)=>{setBookingClient(id);setContractId("");}}
                         required
                         options={records
                           .filter(
                             (r) =>
-                              r.collection === "names" && r.body?.kind === kind,
+                              r.collection === "names" && r.body?.kind === kind && (kind==="client" || !contract || contract.body?.contract?.lines.some(l=>l.item===r.id)),
                           )
                           .map((r) => ({
                             value: r.id,
@@ -960,7 +967,7 @@ export default function CloudFinance({
                 {action !== "sell" && (
                   <label>
                     {action === "item" ? "Preço unitário" : "Valor total"}
-                    <input required name="amount" inputMode="decimal" />
+                    <input key={action==="booking" && contract?"session":"charge"} required name="amount" inputMode="decimal" defaultValue={action==="booking" && contract?"0":undefined} readOnly={action==="booking" && !!contract}/>
                   </label>
                 )}
                 <button>Registrar operação</button>

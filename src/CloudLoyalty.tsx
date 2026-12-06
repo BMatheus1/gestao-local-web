@@ -1,0 +1,35 @@
+import { useState } from "react";
+import { Award } from "lucide-react";
+import { cents, today } from "./domain";
+import type { Entity, Command } from "./cloud-sync";
+type Props={records:Entity[];owner:boolean;send?:(cmd:Command)=>Promise<void>;client?:string};
+export function pointBalance(lots:Entity[],date:string){
+ return Math.max(0,lots.reduce((n,r)=>{const available=(r.body?.points??0)-(r.body?.spent??0);return n+(r.body?.expires && r.body.expires<date?Math.min(0,available):available)},0));
+}
+export default function CloudLoyalty({records,owner,send,client}:Props){
+ const rules=records.find(r=>r.collection==="register"&&r.id==="loyalty-rules"), b=rules?.body;
+ const enabled=records.some(r=>r.collection==="register"&&r.id==="features"&&r.body?.loyalty);
+ const [message,say]=useState(""),[model,choose]=useState(b?.model??"visits");
+ const history=records.filter(r=>r.collection==="register" && r.body?.kind==="pointEvent" && r.body.client===client);
+ const lots=records.filter(r=>r.collection==="register"&&r.body?.kind==="pointLot"&&r.body.client===client);
+ if(client){
+ if(!enabled&&!history.length)return null;
+ const balance=pointBalance(lots,today()), threshold=b?.threshold??0;
+ return <section className="offer-card"><h3><Award size={18}/> {b?.name??"Fidelidade"}</h3>
+ <strong>{balance} pontos</strong>{threshold>0&&<><progress value={Math.min(balance,threshold)} max={threshold}/><p>{threshold} pontos por benefício · {b?.reward}</p></>}
+ {enabled&&rules&&send&&<button disabled={balance<threshold} onClick={async()=>{try{await send({action:"redeem",target:client,expected:rules.revision});say("Resgate na fila de sincronização.")}catch(err){say(String(err))}}}>Registrar resgate</button>}
+ <details><summary>Extrato e validade</summary>{history.length?history.slice().sort((a,c)=>c.revision-a.revision).map(r=><p key={r.id}>{r.body?.date} · {r.body?.name} · {r.body?.points} pontos</p>):<p>Nenhum movimento.</p>}{lots.filter(r=>r.body?.expires&&(r.body.points??0)>(r.body.spent??0)).map(r=><small key={r.id}>{(r.body?.points??0)-(r.body?.spent??0)} pontos válidos até {r.body?.expires}</small>)}</details>
+ {owner&&enabled&&send&&<details><summary>Ajustar pontos</summary><form onSubmit={async e=>{e.preventDefault();const f=new FormData(e.currentTarget);try{await send({action:"pointsAdjust",target:client,points:Number(f.get("points")),reason:String(f.get("reason"))});say("Ajuste na fila de sincronização.");}catch(err){say(String(err))}}}><label>Quantidade positiva ou negativa<input name="points" type="number" required/></label><label>Motivo<input name="reason" required maxLength={250}/></label><button>Confirmar ajuste</button></form></details>}<p role="status">{message}</p></section>;
+ }
+ if(!enabled)return null;
+ return <details className="commercial-panel"><summary>Regras de fidelidade</summary><form key={rules?.revision} onSubmit={async e=>{
+ e.preventDefault();if(!send)return;const f=new FormData(e.currentTarget),v=(k:string)=>String(f.get(k)??"");
+ try{await send({action:"loyaltyRules",target:"loyalty-rules",expected:rules?.revision??0,name:v("name"),model,minimum:cents(v("minimum")),unit:cents(v("unit")||"1"),threshold:Number(v("threshold")),days:Number(v("days")),reward:v("reward"),rewardType:v("rewardType"),useLimit:Number(v("limit")),packages:String(f.has("packages")),discounts:String(f.has("discounts")),services:records.filter(r=>r.body?.kind==="service"&&Number(v(r.id))>0).map(r=>({item:r.id,quantity:Number(v(r.id))}))});say("Regras na fila de sincronização.");}catch(err){say(String(err))}
+ }}><fieldset disabled={!owner}><label>Nome do programa<input name="name" required defaultValue={b?.name}/></label><label>Acúmulo<select value={model} onChange={e=>choose(e.target.value as typeof model)}><option value="visits">Uma visita por atendimento concluído</option><option value="spend">Pontos por valor recebido</option><option value="service">Pontos por serviço concluído</option></select></label>
+ {model==="spend"&&<label>Valor recebido por ponto (R$)<input name="unit" required defaultValue={Number(b?.unit??1000)/100}/></label>}
+ <label>Valor recebido mínimo (R$)<input name="minimum" defaultValue={(b?.minimum??0)/100}/></label>
+ <details><summary>Serviços participantes</summary><p>Informe os pontos por serviço. Para visitas e valor recebido, deixe em branco para incluir todos os serviços.</p>{records.filter(r=>r.body?.kind==="service").map(r=><label key={r.id}>{r.body?.name}<input type="number" min={0} max={10000} name={r.id} defaultValue={b?.services?.find(s=>s.item===r.id)?.quantity}/></label>)}</details>
+ <div className="field-grid"><label>Pontos por resgate<input type="number" min={1} name="threshold" defaultValue={b?.threshold??5}/></label><label>Validade dos pontos em dias<input type="number" min={0} name="days" defaultValue={b?.days||""}/></label><label>Limite de resgates por cliente<input type="number" min={0} name="limit" defaultValue={b?.useLimit||""}/></label></div>
+ <label>Tipo de benefício<select name="rewardType" defaultValue={b?.rewardType??"custom"}><option value="fixed">Desconto fixo</option><option value="percent">Desconto percentual</option><option value="service">Serviço cortesia</option><option value="custom">Personalizado</option></select></label><label>Benefício oferecido<input required name="reward" defaultValue={b?.reward} placeholder="Ex.: spa labial de cortesia"/></label>
+ <label><input type="checkbox" name="packages" defaultChecked={b?.packages}/>Incluir pacotes e combos</label><label><input type="checkbox" name="discounts" defaultChecked={b?.discounts}/>Permitir compras com desconto</label><button>Salvar programa</button></fieldset></form><p role="status">{message}</p></details>;
+}

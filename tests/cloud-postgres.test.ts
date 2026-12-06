@@ -40,6 +40,8 @@ beforeAll(async () => {
     "202612050005_booking_record.sql",
     "202612060001_opening_hours.sql",
     "202612060002_purchase_returns.sql",
+    "202612060003_offers.sql",
+    "202612060004_loyalty.sql",
   ])
     await db.exec(await readFile("supabase/migrations/" + file, "utf8"));
   await db.query("insert into auth.users values($1),($2)", [user, other]);
@@ -879,4 +881,28 @@ it("devolve o saldo físico da compra após venda sem inventar restituição em 
   expect((await record("sales",sale)).body.cost).toBe(1500);
   await login("authenticated",other);
   await expect(run(cmd)).rejects.toThrow("Acesso");
+});
+
+it("contrata quatro sessões por 220, reserva e consome duas sem novo faturamento e resgata visitas apenas uma vez",async()=>{
+ await login("authenticated",user);
+ const cid=crypto.randomUUID(),svc=crypto.randomUUID(),offer=crypto.randomUUID(),sale=crypto.randomUUID();
+ const edit=async(id:string,body:object)=>db.query("select gl_edit($1,$2,'names',$3,0,$4)",[w,crypto.randomUUID(),id,body]);
+ await edit(cid,{name:"Cliente fictícia",kind:"client"});await edit(svc,{name:"Serviço de teste",kind:"service",price:6000,duration:30,cost:2000});
+ const rpc=async(name:string,cmd:object,op=crypto.randomUUID())=>Number((await db.query<{r:number}>("select "+name+"($1,$2,$3) r",[w,op,cmd])).rows[0].r);
+ const record=async(collection:string,id:string)=>(await db.query<{revision:number,body:Record<string,unknown>}>("select revision,body from gl_record where workspace=$1 and collection=$2 and id=$3",[w,collection,id])).rows[0];
+ await rpc("gl_offer",{action:"features",target:"features",expected:0,package:true,combo:true,loyalty:true});
+ const rules=await rpc("gl_loyalty",{action:"loyaltyRules",target:"loyalty-rules",expected:0,name:"Visitas",model:"visits",reward:"Cortesia",rewardType:"service",threshold:2,unit:1000,minimum:0,days:0,useLimit:0,packages:true,services:[]});
+ const catalog=await rpc("gl_offer",{action:"offer",type:"package",target:offer,expected:0,name:"Quatro sessões",state:"active",discountKind:"fixed",discount:2000,lines:[{item:svc,quantity:4}]});
+ await rpc("gl_offer",{action:"contract",target:sale,expected:catalog,offer,client:cid,date:"2032-03-01",paid:11000,installments:2});
+ expect((await record("sales",sale)).body).toMatchObject({amount:22000,paid:11000});
+ for(let i=0;i<4;i++){
+   const target=crypto.randomUUID(),cmd={action:"booking",target,contractId:sale,name:"Sessão",amount:0,client:cid,service:svc,start:"2032-03-0"+(i+2)+"T09:00",duration:30,outsideConfirmed:"yes"};
+   const booked=await finance(cmd);
+   if(i<2){const op=crypto.randomUUID(),complete={action:"status",collection:"bookings",target,expected:booked,status:"Concluído"};await finance(complete,op);await finance(complete,op);}
+ }
+ await expect(finance({action:"booking",target:crypto.randomUUID(),contractId:sale,name:"Excedente",amount:0,client:cid,service:svc,start:"2032-03-07T09:00",duration:30,outsideConfirmed:"yes"})).rejects.toThrow("reservadas");
+ const redeem={action:"redeem",target:cid,expected:rules},op=crypto.randomUUID();
+ await rpc("gl_loyalty",redeem,op);await rpc("gl_loyalty",redeem,op);await expect(rpc("gl_loyalty",redeem)).rejects.toThrow("insuficientes");
+ expect((await record("sales",sale)).body).toMatchObject({amount:22000,paid:11000});
+ expect((await db.query("select count(*)::int n from gl_record where workspace=$1 and collection='entries' and body->>'origin'=$2",[w,sale])).rows).toEqual([{n:1}]);
 });

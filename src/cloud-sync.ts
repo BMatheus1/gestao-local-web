@@ -60,6 +60,29 @@ export type Entity = {
     adjustments?: { date: string; revenue: number; cost: number }[];
     returned?: number;
     purchaseVariance?: number;
+    model?: "visits"|"service"|"spend";
+    reward?: string;
+    rewardType?: string;
+    threshold?: number;
+    points?: number;
+    spent?: number;
+    services?: {item:string;quantity:number}[];
+    useLimit?: number;
+    days?:number;
+    discounts?:boolean;
+    packages?:boolean;
+    type?: "combo" | "package";
+    combo?: boolean;
+    package?: boolean;
+    loyalty?: boolean;
+    contractId?: string;
+    expires?: string;
+    individual?: number;
+    validDays?: number;
+    together?:boolean;
+    intervalDays?: number;
+    discount?: number;
+    contract?: {together?:boolean;duration?:number;type:"combo"|"package";name:string;lines:{item:string;name:string;quantity:number;price:number}[]};
     stockPurchase?: boolean;
     item?: string;
     lines?: {
@@ -75,7 +98,7 @@ export type Entity = {
     unit?: string;
     value?: number;
     state?: string;
-    kind?:
+    kind?: "pointEvent" | "pointLot" | "loyaltyRules" | "offer" | "features"
       | "client"
       | "service"
       | "supplier"
@@ -139,6 +162,8 @@ export async function synchronize(
           .rpc(
             pending.command.action === "reschedule"
               ? "gl_reschedule"
+              : ["redeem","pointsAdjust","loyaltyRules"].includes(pending.command.action) ? "gl_loyalty"
+              : ["features","offer","contract","contractCancel"].includes(pending.command.action) ? "gl_offer"
               : pending.command.action === "purchaseReturn" ? "gl_purchase_return"
               : ["bookingDelete", "bookingEdit"].includes(pending.command.action) ? "gl_booking_record" : "gl_finance",
             {
