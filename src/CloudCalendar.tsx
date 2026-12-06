@@ -13,7 +13,7 @@ export default function CloudCalendar({
 }: {
   compact: boolean;
   records: Entity[];
-  create?: (date: string, time?: string, professional?: string) => void;
+  create?: (date: string, time?: string, professional?: string, service?: string) => void;
   onAppointment: (id: string) => void;
   moveAppointment?: (id: string, start: string) => void;
 }) {
@@ -71,7 +71,9 @@ export default function CloudCalendar({
         { reason: r.body!.description ?? null },
       ]),
   );
-  const availableSlots = (day: string) => suggestions(hours,day).filter((time) => {
+  const duration = names.find(r => r.id === service)?.body?.duration ?? 60;
+  const needsProfessional = activeProfessionals.length > 0 && !professional;
+  const availableSlots = (day: string) => blockedDays.has(day) || needsProfessional || (professional && professional !== "-" && !selectedProfessional) ? [] : suggestions(hours,day,duration).filter((time) => {
     const start = new Date(day + "T" + time + "Z").getTime();
     return !bookings.some((r) => {
       const b = r.body!;
@@ -80,7 +82,7 @@ export default function CloudCalendar({
         (b.professional || undefined) === selectedProfessional &&
         ["Agendado", "Confirmado", "Em atendimento"].includes(b.status ?? "") &&
         start < begins + ((b.duration ?? 60)+(hours?.gap ?? 0)) * 60000 &&
-        start + (60+(hours?.gap ?? 0))*60000 > begins
+        start + (duration+(hours?.gap ?? 0))*60000 > begins
       );
     });
   });
@@ -124,13 +126,14 @@ export default function CloudCalendar({
             </select>
           </label>
         )}
+        {needsProfessional && <small>Selecione um profissional ou a agenda sem profissional para consultar horários livres.</small>}
       </div>
   );
-  if (compact) return <MobileAgenda availableSlots={availableSlots} hours={hours} now={now} reference={reference} select={setReference} appointments={appointments}
+  if (compact) return <MobileAgenda duration={duration} availableSlots={availableSlots} hours={hours} now={now} reference={reference} select={setReference} appointments={appointments}
     blockedDays={blockedDays} filters={filters} activeFilters={[service, status, professional].filter(Boolean).length}
     edit={onAppointment} freeSlots={freeSlots}
     slotProfessional={activeProfessionals.length ? professionals.find(r => r.id === selectedProfessional)?.body?.name ?? "Sem profissional" : undefined}
-    create={create && (!professional || professional === "-" || selectedProfessional) ? (date,time) => create(date,time ?? availableSlots(date)[0],selectedProfessional) : undefined}
+    create={create && (!professional || professional === "-" || selectedProfessional) ? (date,time) => create(date,time ?? availableSlots(date)[0],selectedProfessional,service) : undefined}
   />;
   return (
     <div className="interactive-calendar">{filters}
@@ -140,14 +143,14 @@ export default function CloudCalendar({
           <strong>{day.slice(-2)}</strong>
         </button>)}
       </div>}
-      <AgendaCalendar hours={hours} now={now} slots={availableSlots} bookSlot={create && ((date,time)=>create(date,time,selectedProfessional))}
+      <AgendaCalendar hours={hours} now={now} slots={availableSlots} bookSlot={create && ((date,time)=>create(date,time,selectedProfessional,service))}
         reference={reference}
         onReference={setReference}
         view={view}
         appointments={appointments}
         blockedDays={blockedDays}
         name={(index) => names[index]?.body?.name ?? "Cadastro arquivado"}
-        create={create && ((date) => create(date, hours ? availableSlots(date)[0] : undefined, selectedProfessional))}
+        create={create && ((date) => create(date, hours ? availableSlots(date)[0] : undefined, selectedProfessional,service))}
         edit={(a) => onAppointment(filtered[a.id].id)}
         moveAppointment={moveAppointment && ((a, date) => moveAppointment(filtered[a.id].id, date + a.start.slice(10, 16)))}
         professionalName={(a) => professionals.find((r) => r.id === filtered[a.id].body?.professional)?.body?.name}
@@ -179,7 +182,7 @@ export default function CloudCalendar({
       />
       {create && view === "day" && !blockedDays.has(reference) && (!professional || professional === "-" || selectedProfessional) && (
         <div className="slot-strip">
-          <strong>Horários livres · 60 min{activeProfessionals.length > 0 && !selectedProfessional ? " · Sem profissional" : ""}</strong>
+          <strong>Horários livres · {duration} min{activeProfessionals.length > 0 && !selectedProfessional ? " · Sem profissional" : ""}</strong>
           <div>
             {freeSlots.length ? (
               freeSlots.map((time) => (
@@ -187,7 +190,7 @@ export default function CloudCalendar({
                   className="secondary"
                   key={time}
                   type="button"
-                  onClick={() => create(reference, time, selectedProfessional)}
+                  onClick={() => create(reference, time, selectedProfessional,service)}
                 >
                   {time}
                 </button>

@@ -15,6 +15,8 @@ describe("Expediente em horário local do estabelecimento", () => {
       { from: "13:00", to: "15:00" },
     ];
     hours.week[1] = [];
+    expect(suggestions(hours, "2030-06-10", 20)).toContain("11:15");
+    expect(suggestions(hours, "2030-06-10", 120)).toEqual(["09:15","09:45","13:00"]);
     expect(suggestions(hours, "2030-06-10")).toEqual([
       "09:15",
       "09:45",

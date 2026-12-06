@@ -18,14 +18,14 @@ const dateLabel = (day: string, options: Intl.DateTimeFormatOptions) =>
 const weekdays = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
 
 type Event = { hoursWarning?:string; calendarId: string; start: string; duration: number; clientLabel?: string; serviceLabel?: string; status: string };
-type Props = { availableSlots?:(day:string)=>string[]; hours?:Hours;now:string;
+type Props = { duration?:number; availableSlots?:(day:string)=>string[]; hours?:Hours;now:string;
   reference: string; select: (date: string) => void; appointments: Event[]; filters: ReactNode;
   blockedDays: Map<string, {reason: string | null}>; freeSlots: string[];
   create?: (date: string, time?: string) => void; edit: (id: string) => void;
   activeFilters: number; slotProfessional?: string;
 };
 
-export function MobileAgenda({availableSlots,hours,now,reference, select, appointments, filters, activeFilters, blockedDays, freeSlots, create, edit, slotProfessional}: Props) {
+export function MobileAgenda({duration=60,availableSlots,hours,now,reference, select, appointments, filters, activeFilters, blockedDays, freeSlots, create, edit, slotProfessional}: Props) {
   const [view, setView] = useState<"day" | "week" | "month">("day");
   const [moreSlots, setMoreSlots] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -130,7 +130,7 @@ export function MobileAgenda({availableSlots,hours,now,reference, select, appoin
     <div className="ma-agenda-list">
     {view === "week" ? week.map(dayList) : dayList(reference)}
     {view !== "week" && create && !blockedDays.has(reference) && <div className="ma-slots">
-      <h2><Clock3 size={16}/>Horários disponíveis</h2><small>60 min{slotProfessional && " · "+slotProfessional}</small>
+      <h2><Clock3 size={16}/>Horários disponíveis</h2><small>{duration} min{slotProfessional && " · "+slotProfessional}</small>
       {freeSlots.length ? <div>{(moreSlots ? freeSlots : freeSlots.slice(0,4)).map(time=><button key={time} onClick={()=>create(reference,time)}>{time}</button>)}
         {freeSlots.length > 4 && <button aria-expanded={moreSlots} onClick={()=>setMoreSlots(!moreSlots)}>{moreSlots ? "Ver menos" : "Ver mais"}</button>}</div> :
         <p className="ma-empty"><CalendarPlus size={17}/>Sem horários livres na faixa sugerida.</p>}

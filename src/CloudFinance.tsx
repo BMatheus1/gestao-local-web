@@ -65,6 +65,8 @@ export default function CloudFinance({
   const [appointment, setAppointment] = useState<string>();
   const [dropStart, setDropStart] = useState<string>();
   const [newProfessional, setNewProfessional] = useState("");
+  const [newService, setNewService] = useState("");
+  const selectedDuration = records.find(r => r.collection === "names" && r.id === newService)?.body?.duration ?? 60;
   const dialog = useRef<HTMLDialogElement>(null);
   const requestNew = params.has("novo");
   useEffect(() => {
@@ -380,6 +382,21 @@ export default function CloudFinance({
             <span>Cancelada</span>
           </span>
         )}
+        {editable && r.collection === "bills" && r.body?.item && r.body.status !== "Cancelado" && <details>
+          <summary>Devolver itens da compra</summary>
+          <p>Informe a quantidade devolvida ou lançada por engano. A baixa preserva os custos das vendas anteriores. Registre o estorno separadamente quando o fornecedor devolver o dinheiro.</p>
+          <form onSubmit={async e => {
+            e.preventDefault();
+            const form=e.currentTarget, data=new FormData(form);
+            try {
+              await enqueue({action:"purchaseReturn",target:r.id,expected:r.revision,quantity:quantity(String(data.get("quantity"))),reason:String(data.get("reason")),date:today()});
+              form.reset();
+            } catch(err) { notify(String(err)); }
+          }}>
+            <label>Quantidade a devolver<input name="quantity" inputMode="decimal" required /></label>
+            <label>Motivo<input name="reason" maxLength={250} required /></label>
+            <button>Confirmar devolução ao fornecedor</button>
+          </form></details>}
         {editable &&
           r.collection === "bills" &&
           !r.body?.paid &&
@@ -401,7 +418,7 @@ export default function CloudFinance({
           )}
         {editable &&
           r.body?.status !== "Arquivado" &&
-          (r.body?.status !== "Cancelado" || r.collection === "bookings") && (
+          (r.body?.status !== "Cancelado" || r.collection === "bookings" || (r.collection === "bills" && r.body.item && paid > 0)) && (
             <>
               {(!cancelled || paid > 0) && <details open={!booking}><summary><Wallet size={17}/>{cancelled ? "Registrar estorno" : "Registrar pagamento"}</summary><form
                 onSubmit={async (e) => {
@@ -728,10 +745,11 @@ export default function CloudFinance({
             } : undefined}
             create={
               editable
-                ? (date, time = "09:00", professional = "") => {
+                ? (date, time = "09:00", professional = "", service = "") => {
                     choose("booking");
                     setStart(date + "T" + time);
                     setNewProfessional(professional);
+                    setNewService(service);
                     setFormOpen(true);
                     if (!mobileAgenda) requestAnimationFrame(() =>
                       document.getElementById("cloud-start")?.focus(),
@@ -851,7 +869,8 @@ export default function CloudFinance({
                         key={kind}
                         label={kind === "client" ? "Cliente" : "Serviço"}
                         name={kind}
-                        defaultValue={kind === "client" ? params.get("cliente") ?? "" : ""}
+                        defaultValue={kind === "client" ? params.get("cliente") ?? "" : newService}
+                        onValueChange={kind === "service" ? setNewService : undefined}
                         required
                         options={records
                           .filter(
@@ -891,7 +910,8 @@ export default function CloudFinance({
                         required
                         min="1"
                         max="1440"
-                        defaultValue="60"
+                        key={newService}
+                        defaultValue={selectedDuration}
                       />
                     </label>
                   </>

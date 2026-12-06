@@ -52,6 +52,7 @@ export function cloudReport(
       within(b.date ?? b.due)
     )
       expenses += b.amount ?? 0;
+    if (collection === "moves" && within(b.date)) cost += b.purchaseVariance ?? 0;
     if (collection === "entries" && within(b.date))
       flow += cashDirection(b.source) * (b.amount ?? 0);
     if (collection === "register" && b.state === "active") {
@@ -102,7 +103,7 @@ export function cloudReport(
           label: b.name ?? id,
           kind:
             collection === "bills"
-              ? "A pagar"
+              ? (amount > 0 ? "A receber" : "A pagar")
               : amount < 0
                 ? "Crédito"
                 : "A receber",

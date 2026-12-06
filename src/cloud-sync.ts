@@ -58,6 +58,8 @@ export type Entity = {
     materialCost?: number;
     historicalAmount?: number;
     adjustments?: { date: string; revenue: number; cost: number }[];
+    returned?: number;
+    purchaseVariance?: number;
     stockPurchase?: boolean;
     item?: string;
     lines?: {
@@ -137,6 +139,7 @@ export async function synchronize(
           .rpc(
             pending.command.action === "reschedule"
               ? "gl_reschedule"
+              : pending.command.action === "purchaseReturn" ? "gl_purchase_return"
               : ["bookingDelete", "bookingEdit"].includes(pending.command.action) ? "gl_booking_record" : "gl_finance",
             {
               w: workspace,

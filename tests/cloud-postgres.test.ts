@@ -39,6 +39,7 @@ beforeAll(async () => {
     "202612050004_team_and_sale_cancellation.sql",
     "202612050005_booking_record.sql",
     "202612060001_opening_hours.sql",
+    "202612060002_purchase_returns.sql",
   ])
     await db.exec(await readFile("supabase/migrations/" + file, "utf8"));
   await db.query("insert into auth.users values($1),($2)", [user, other]);
@@ -856,4 +857,26 @@ it("sincroniza expediente, protege encaixes por estabelecimento e restaura o bac
   await login("authenticated",other);
   expect((await db.query("select * from gl_record where workspace=$1 and id='opening-hours'",[w])).rows).toEqual([]);
   await expect(db.query("select gl_finance($1,$2,$3)",[foreign,op,JSON.stringify(command)])).rejects.toThrow("Acesso");
+});
+
+it("devolve o saldo físico da compra após venda sem inventar restituição em caixa", async () => {
+  await login("authenticated", user);
+  const item=crypto.randomUUID(), purchase=crypto.randomUUID(), sale=crypto.randomUUID();
+  await finance({action:"item",target:item,name:"Material de teste",amount:1000});
+  await finance({action:"buy",target:item,quantity:20000,amount:6000,paid:6000},purchase);
+  await finance({action:"sell",target:item,quantity:5000,paid:5000},sale);
+  const record=async (collection:string,id:string)=>(await db.query<{body:Record<string,number>,revision:number}>("select body,revision from gl_record where workspace=$1 and collection=$2 and id=$3",[w,collection,id])).rows[0];
+  expect((await record("items",item)).body).toMatchObject({quantity:15000,value:4500});
+  expect((await record("sales",sale)).body).toMatchObject({amount:5000,cost:1500,paid:5000});
+  const cmd={action:"purchaseReturn",target:purchase,expected:(await record("bills",purchase)).revision,quantity:15000,reason:"Devolução confirmada"};
+  const op=crypto.randomUUID();
+  const run=(q:typeof cmd)=>db.query("select gl_purchase_return($1,$2,$3)",[w,op,JSON.stringify(q)]);
+  await expect(run({...cmd,quantity:20000})).rejects.toThrow("Quantidade");
+  await run(cmd); await run(cmd);
+  expect((await record("items",item)).body).toMatchObject({quantity:0,value:0});
+  expect((await record("bills",purchase)).body).toMatchObject({amount:1500,paid:6000,historicalAmount:6000});
+  expect(await record("entries",op)).toBeUndefined();
+  expect((await record("sales",sale)).body.cost).toBe(1500);
+  await login("authenticated",other);
+  await expect(run(cmd)).rejects.toThrow("Acesso");
 });

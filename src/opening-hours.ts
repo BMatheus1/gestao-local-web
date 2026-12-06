@@ -104,13 +104,13 @@ export function businessToday(hours?: Hours) {
     day: "2-digit",
   }).format(new Date());
 }
-export function suggestions(hours: Hours | undefined, date: string) {
+export function suggestions(hours: Hours | undefined, date: string, duration = 60) {
   const spans = hours
     ? scheduleFor(hours, date).periods
     : [{ from: "08:00", to: "18:30" }];
   const result: string[] = [];
   for (const span of spans)
-    for (let n = minutes(span.from); n + 60 <= minutes(span.to); n += 30)
+    for (let n = minutes(span.from); n + duration <= minutes(span.to); n += 30)
       result.push(
         String(Math.floor(n / 60)).padStart(2, "0") +
           ":" +
