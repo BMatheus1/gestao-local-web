@@ -6,11 +6,11 @@ import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { join, dirname, basename } from "node:path";
 import { once } from "node:events";
 import { randomUUID } from "node:crypto";
-const port = process.env.GL_MOBILE_AGENDA_REVIEW ? 46384 : 46383,
+const port = process.env.GL_ACCESS_REVIEW ? 46385 : process.env.GL_MOBILE_AGENDA_REVIEW ? 46384 : 46383,
   base = "http://127.0.0.1:" + port;
 const temp = realpathSync(tmpdir()),
   output = mkdtempSync(join(temp, "gestao-local-cloud-test-"));
-execFileSync(
+const build = (version) => execFileSync(
   process.execPath,
   ["node_modules/vite/bin/vite.js", "build", "--outDir", output],
   {
@@ -18,12 +18,14 @@ execFileSync(
     windowsHide: true,
     env: {
       ...process.env,
+      CF_PAGES_COMMIT_SHA:version,
       VITE_SUPABASE_URL: "https://glteste.supabase.co",
       VITE_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_teste",
       VITE_GOOGLE_DRIVE_CLIENT_ID: "",
     },
   },
 );
+build("review-1");
 const server = spawn(
   process.execPath,
   [
@@ -258,6 +260,10 @@ try {
       const revision = rows[active].length + 1;
       if (cmd.action === "register" && cmd.kind === "professional") {
         rows[active].push({ collection: "register", id: cmd.target, revision, body: cmd });
+      } else if (cmd.action === "openingHours") {
+        const old=rows[active].findLast(r=>r.collection==="register" && r.id==="opening-hours");
+        if((old?.revision ?? 0)!==cmd.expected) return route.fulfill({status:409,json:{code:"40001",message:"Conflito de revisão"}});
+        rows[active].push({collection:"register",id:"opening-hours",revision,body:{kind:"openingHours",hours:JSON.parse(cmd.settings)}});
       } else if (cmd.action === "booking") {
         rows[active].push({collection:"bookings", id:cmd.target, revision, body:{...cmd, status:"Confirmado", paid:0}});
       } else if (["bookingEdit","payment"].includes(cmd.action)) {
@@ -333,6 +339,8 @@ try {
       });
       return route.fulfill({ json: revision });
     }
+    if (url.pathname.endsWith("gl_record") && url.searchParams.get("collection")==="eq.identity")
+      return route.fulfill({json:rows[active].filter(r=>r.collection==="identity" && r.id===workspaces[active]).slice(-1)});
     if (url.pathname.endsWith("gl_record")) {
       const after = Number(
         (url.searchParams.get("revision") ?? "gt.0").split(".")[1],
@@ -385,7 +393,10 @@ try {
   await page.getByText("Sair da conta").click();
   noAccess = false;
   await page.goto(base);
-  for (const [i, email] of ["a@example.test", "b@example.test"].entries()) {
+  if (process.env.GL_ACCESS_REVIEW) {
+    const {reviewAccess}=await import("./verify-access-hours.mjs");
+    await reviewAccess({page,ctx,base,shots,build,rows:rows[1],workspace:workspaces[1],user:ids[1]});
+  } else for (const [i, email] of ["a@example.test", "b@example.test"].entries()) {
     await page.goto(base);
     await page.getByLabel("E-mail").fill(email);
     await page.getByLabel("Senha", { exact: true }).fill("senha-ficticia");
@@ -903,7 +914,7 @@ try {
       0,
     );
   }
-  if (!process.env.GL_MOBILE_AGENDA_REVIEW) console.log(
+  if (!process.env.GL_MOBILE_AGENDA_REVIEW && !process.env.GL_ACCESS_REVIEW) console.log(
     "Edge · autenticação simulada, sessão persistente, logout, leitor, recarga offline e troca de conta aprovados.",
   );
 } finally {

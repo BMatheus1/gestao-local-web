@@ -16,6 +16,9 @@ import { Link, NavLink, useLocation, useSearchParams } from "react-router-dom";
 
 import type { ReactNode } from "react";
 import CloudRegister from "./CloudRegister";
+import Preparation from "./Preparation";
+import HoursEditor from "./HoursEditor";
+import { guardUpdates } from "./UpdateNotice";
 import CloudIdentity from "./CloudIdentity";
 import { identityTheme } from "./themes";
 import CloudFinance from "./CloudFinance";
@@ -86,10 +89,43 @@ export default function CloudDirectory({
     () => new CloudCache(url, user, workspace),
     [url, user, workspace],
   );
-  const [records, show] = useState<Entity[]>([]),
+  const [syncedRecords, show] = useState<Entity[]>([]),
     [pending, queue] = useState<Pending[]>([]),
     [status, notify] = useState("");
+  const hoursDraft=pending.find(p=>!p.conflict && p.command?.action==="openingHours");
+  const records=useMemo(()=>{
+    const settings=hoursDraft?.command?.settings;
+    if(typeof settings!=="string") return syncedRecords;
+    const prior=syncedRecords.find(r=>r.collection==="register" && r.id==="opening-hours");
+    const local:Entity={collection:"register",id:"opening-hours",revision:prior?.revision ?? 0,body:{kind:"openingHours",hours:JSON.parse(settings)}};
+    return [...syncedRecords.filter(r=>r!==prior),local];
+  },[syncedRecords,hoursDraft]);
   const [identityChecked, checkIdentity] = useState(false);
+  const [visual, setVisual] = useState<{identity?:Entity; error?:string}>();
+  const [visualRetry, retryVisual] = useState(0);
+  useEffect(()=>guardUpdates(db),[db]);
+  useEffect(()=>{
+    const ac=new AbortController();
+    async function prepare() {
+      const [saved,absence]=await Promise.all([db.records.get(["identity",workspace]),db.cursor.get("identity-checked")]);
+      if(ac.signal.aborted) return;
+      if(saved || absence || !navigator.onLine) {setVisual({identity:saved});return;}
+      // Fetch only the visual identity. The ledger and reports synchronize independently.
+      const {data,error}=await client.from("gl_record").select("collection,id,revision,body").eq("workspace",workspace)
+        .eq("collection","identity").eq("id",workspace).limit(1).abortSignal(AbortSignal.any([ac.signal,AbortSignal.timeout(20000)]));
+      if(ac.signal.aborted) return;
+      if(error) throw error;
+      const identity=(data as Entity[]).find(r=>r.collection==="identity" && r.id===workspace);
+      await db.transaction("rw",db.records,db.cursor,async()=>{
+        if(identity && ((await db.records.get(["identity",workspace]))?.revision ?? -1)<identity.revision) await db.records.put(identity);
+        await db.cursor.put({id:"identity-checked",revision:identity?.revision ?? 0});
+      });
+      if(!ac.signal.aborted) setVisual({identity});
+    }
+    setVisual(undefined);
+    void prepare().catch(()=>{if(!ac.signal.aborted)setVisual({error:"Não foi possível preparar o estabelecimento."});});
+    return ()=>ac.abort();
+  },[client,db,workspace,visualRetry]);
   const [edit, setEdit] = useState<Entity>(),
     [trigger, refresh] = useState(0);
   useEffect(
@@ -118,6 +154,10 @@ export default function CloudDirectory({
           await synchronize(client, db, workspace, ac.signal);
         } while (again);
         delay = 2000;
+        if(ac.signal.aborted) return;
+        const synced=await db.records.toArray();
+        if(ac.signal.aborted) return;
+        show(synced);
         checkIdentity(true);
         notify("Sincronizado.");
       } catch (err) {
@@ -211,7 +251,8 @@ export default function CloudDirectory({
       notify("Já existe uma alteração pendente para este registro.");
     }
   }
-  const identity = records.find((r) => r.collection === "identity");
+  const storedIdentity = records.find((r) => r.collection === "identity");
+  const identity = (storedIdentity?.revision ?? -1) >= (visual?.identity?.revision ?? -1) ? storedIdentity : visual?.identity;
   const clientBookings = useMemo(() => {
     const grouped = new Map<string, Entity[]>();
     for (const row of records) {
@@ -224,6 +265,9 @@ export default function CloudDirectory({
     return grouped;
   }, [records]);
 
+  if(!visual || visual.error) return <Preparation message={visual?.error ?? "Preparando seu estabelecimento…"}>
+    {visual?.error && <><button onClick={()=>retryVisual(v=>v+1)}>Tentar novamente</button>{profile(null)}</>}
+  </Preparation>;
   return (
     <Shell
       overview={page === "/"}
@@ -283,7 +327,8 @@ export default function CloudDirectory({
           onboarding
         />
       )}
-      {page === "/" && (
+      {page === "/" && !identityChecked && !records.some(r=>r.collection!=="identity") && navigator.onLine && <div className="dashboard-placeholder" aria-label="Carregando indicadores"><span/><span/><span/></div>}
+      {page === "/" && (identityChecked || records.some(r=>r.collection!=="identity") || !navigator.onLine) && (
         <PremiumDashboard
           name={identity?.body?.displayName || identity?.body?.name || name}
           records={records}
@@ -312,6 +357,8 @@ export default function CloudDirectory({
               <CloudIdentity key={identity?.revision ?? 0} entity={identity} name={name} workspace={workspace} db={db}
                 section={identitySection ? settingsPage : "business"} changed={() => refresh((t) => t + 1)} />
             </div>}
+            {editable && settingsPage === "business" && <HoursEditor records={records} queued={Boolean(hoursDraft)}
+              entity={records.find(r=>r.collection==="register" && r.id==="opening-hours")} db={db} changed={()=>refresh(t=>t+1)}/>}
             {editable && settingsPage === "practice" && identity?.body && (
               <CategorySettings identity={identity} db={db} changed={() => refresh((t) => t + 1)} />
             )}
@@ -327,7 +374,7 @@ export default function CloudDirectory({
               </div>
             )}
             {settingsPage === "sync" && (
-              <div className="settings-actions">
+              <div className="settings-actions"><button className="secondary" onClick={()=>window.dispatchEvent(new Event("gl-check-update"))}>Verificar atualização do aplicativo</button>
                 <p role="status">{status || "Sincronizando…"} · {pending.length} pendente(s)</p>
                 <button type="button" className="secondary" onClick={() => refresh((t) => t + 1)}>Sincronizar agora</button>
                 {transfer}

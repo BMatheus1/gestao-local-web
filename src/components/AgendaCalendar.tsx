@@ -1,8 +1,10 @@
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Button } from "./ui/button";
+import DayAvailability from "./DayAvailability";
+import {hoursLabel,scheduleFor,type Hours} from "../opening-hours";
 import { today, type Appointment } from "../domain";
-type CalendarAppointment = Appointment & { calendarId?: string; clientLabel?: string; serviceLabel?: string };
+type CalendarAppointment = Appointment & { hoursWarning?:string; calendarId?: string; clientLabel?: string; serviceLabel?: string };
 const calendarId = (a: CalendarAppointment) => a.calendarId ?? String(a.id);
 const canMove = (a: CalendarAppointment) => ["Agendado", "Confirmado"].includes(a.status);
 const key = (d: Date) =>
@@ -26,13 +28,14 @@ export function AgendaCalendar({
   view,
   appointments,
   blockedDays,
-  dayActions,
+  hours, now=today(), slots, bookSlot, dayActions,
   name,
   create,
   edit,
   moveAppointment,
   professionalName,
 }: {
+  hours?:Hours; now?:string; slots?:(day:string)=>string[]; bookSlot?:(day:string,time:string)=>void;
   reference: string;
   onReference: (v: string) => void;
   view: string;
@@ -92,7 +95,7 @@ export function AgendaCalendar({
           >
             <ChevronLeft size={16} />
           </Button>
-          <Button variant="outline" onClick={() => onReference(today())}>
+          <Button variant="outline" onClick={() => onReference(now)}>
             Hoje
           </Button>
           <input
@@ -124,8 +127,8 @@ export function AgendaCalendar({
               className={
                 "calendar-cell " +
                 (dropDate === date ? "calendar-drop-target " : "") +
-                (date === today() ? "is-today " : "") +
-                (blocked ? "calendar-closed " : "") +
+                (date === now ? "is-today " : "") +
+                (blocked || (hours && !scheduleFor(hours,date).periods.length) ? "calendar-closed " : "") +
                 (date < range.from || date > range.to ? "outside" : "")
               }
               key={date}
@@ -169,6 +172,8 @@ export function AgendaCalendar({
                   </button>
                 )}
               </div>
+              {hours && (view!=="month" || !scheduleFor(hours,date).periods.length) && <small className="day-hours">{hoursLabel(hours,date)}</small>}
+              {hours && !blocked && view!=="month" && <DayAvailability key={date} hours={hours} day={date} slots={view==="week" ? slots?.(date) : undefined} create={bookSlot}/>}
               {blocked && (
                 <small
                   className="calendar-closed-label"
@@ -208,6 +213,7 @@ export function AgendaCalendar({
                     </strong>
                     <small>
                       {[a.serviceLabel ?? name(a.service_id), a.status].filter(Boolean).join(" · ")}
+                      {a.hoursWarning && " · "+a.hoursWarning}
                       {professionalName?.(a) && <> · {professionalName(a)}</>}
                     </small>
                   </button>

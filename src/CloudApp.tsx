@@ -1,3 +1,4 @@
+import Preparation from "./Preparation";
 import BrandMark from "./components/BrandMark";
 import { Eye, EyeOff, LogOut } from "lucide-react";
 import CloudBackup from "./CloudBackup";
@@ -6,14 +7,6 @@ import { createClient, type Session } from "@supabase/supabase-js";
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { cloudConfig } from "./cloud-config";
 import CloudDirectory from "./CloudDirectory";
-function GoogleMark() {
-  return <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
-    <path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.2v5.1h6.6c3.9-3.6 6.1-8.8 6.1-15z"/>
-    <path fill="#34A853" d="M24 44c5.5 0 10.1-1.8 13.5-4.9l-6.6-5.1c-1.8 1.2-4.1 1.9-6.9 1.9-5.3 0-9.8-3.6-11.4-8.4H5.8v5.3A20.4 20.4 0 0 0 24 44z"/>
-    <path fill="#FBBC05" d="M12.6 27.5a12.1 12.1 0 0 1 0-7.3v-5.3H5.8a20 20 0 0 0 0 17.9z"/>
-    <path fill="#EA4335" d="M24 11.8c3 0 5.6 1 7.7 3l5.8-5.8A19.4 19.4 0 0 0 24 3.8 20.4 20.4 0 0 0 5.8 14.9l6.8 5.3A12.1 12.1 0 0 1 24 11.8z"/>
-  </svg>;
-}
 function readConfig() {
   try {
     return cloudConfig(
@@ -46,6 +39,8 @@ export default function CloudApp() {
   const [session, setSession] = useState<Session | null>(null),
     [ready, setReady] = useState(false),
     [recovery, reset] = useState(invite);
+  const [checking, setChecking] = useState(true);
+  const [checkedScope, markChecked] = useState<string>();
   const [verified, verify] = useState("");
   const [scope, select] = useState(""),
     [members, setMembers] = useState<Membership[]>([]),
@@ -59,6 +54,7 @@ export default function CloudApp() {
       if (event === "PASSWORD_RECOVERY") reset(true);
       if (!s) {
         setMembers([]);
+        verify("");markChecked(undefined);
         select("");
         reset(false);
       }
@@ -90,9 +86,9 @@ export default function CloudApp() {
       return undefined;
     }
   }
+  const authScope = cacheKey() ?? token;
   useEffect(() => {
-    setMembers([]);
-    select("");
+    setChecking(true);
     if (!client || !user) return;
     const ac = new AbortController();
     const recheck = () => again((i) => i + 1);
@@ -104,12 +100,14 @@ export default function CloudApp() {
         )
       : undefined;
     if (session?.expires_at && session.expires_at * 1000 <= Date.now()) {
+      verify("");setMembers([]);select("");setChecking(false);markChecked(authScope);
       clearTimeout(timer);
       notify("Sessão expirada. Reconecte para renovar o acesso.");
       return () => removeEventListener("online", recheck);
     }
     const key = cacheKey();
     if (!navigator.onLine && key) {
+      setChecking(false);markChecked(authScope);verify("");setMembers([]);select("");
       try {
         const saved = JSON.parse(localStorage.getItem(key) ?? "null");
         if (
@@ -118,7 +116,7 @@ export default function CloudApp() {
           session.expires_at * 1000 > Date.now() &&
           Date.now() - saved.checked < 86400000
         ) {
-          verify(token ?? "");
+          verify(authScope ?? "");
           setMembers(saved.members);
           if (saved.members.length === 1) select(saved.members[0].workspace);
           notify(
@@ -138,10 +136,12 @@ export default function CloudApp() {
       .from("gl_membership")
       .select("workspace,role,gl_workspace(name)")
       .eq("member", user)
-      .abortSignal(ac.signal)
+      .abortSignal(AbortSignal.any([ac.signal,AbortSignal.timeout(20000)]))
       .then(({ data, error }) => {
         if (ac.signal.aborted) return;
+        setChecking(false);markChecked(authScope);
         if (error) {
+          verify("");setMembers([]);select("");
           notify("Falha ao consultar estabelecimentos. Tente novamente.");
           return;
         }
@@ -156,9 +156,9 @@ export default function CloudApp() {
             /* A sessão continua apenas online. */
           }
         }
-        verify(token ?? "");
+        verify(authScope ?? "");
         setMembers(list);
-        if (list.length === 1) select(list[0].workspace);
+        select(previous => list.some(m=>m.workspace===previous) ? previous : list.length===1 ? list[0].workspace : "");
         notify(
           list.length ? "" : "Sua conta precisa de uma associação autorizada.",
         );
@@ -256,7 +256,7 @@ export default function CloudApp() {
     }
   }
   const active =
-    scoped && verified === token && members.find((m) => m.workspace === scope);
+    scoped && (!session?.expires_at || session.expires_at*1000>Date.now()) && verified === authScope && members.find((m) => m.workspace === scope);
   const renderAccount = (menuToggle?: ReactNode) => (
     <div className="account">
       <div className="account-identity"><strong>{active && active.gl_workspace.name}</strong><small>{session?.user.email}</small></div>
@@ -276,9 +276,9 @@ export default function CloudApp() {
     <>
       <label>
         Estabelecimento
-        <select value={scope} onChange={(e) => select(e.target.value)}>
+        <select aria-label="Estabelecimento" value={scope} onChange={(e) => select(e.target.value)}>
           <option value="">Selecionar</option>
-          {verified === token &&
+          {verified === authScope &&
             members.map((m) => (
               <option key={m.workspace} value={m.workspace}>
                 {m.gl_workspace.name}
@@ -306,14 +306,16 @@ export default function CloudApp() {
         role={active.role === "owner" || active.role === "editor" ? active.role : "reader"}
       />
     );
+  if (client && (!ready || (session && !recovery && (checking || checkedScope!==authScope))))
+    return <Preparation message={ready ? "Verificando seu acesso…" : "Verificando sessão…"}/>;
   return (
-    <main className="auth-page">
+    <main className="auth-page access-page">
       <div className="auth-intro">
         <div className="auth-brand">
           <BrandMark size={32}/> Gestão Local
         </div>
-        <p>A gestão do seu espaço de beleza e estética.</p>
-        <div className="auth-rule" />
+        <p>Agenda e finanças do seu estúdio.</p>
+        <div className="auth-rule" aria-hidden="true"><BrandMark size={170}/></div>
       </div>
       <section className="auth-card">
         <div className="auth-brand">
@@ -337,7 +339,9 @@ export default function CloudApp() {
           </>
         ) : (
           <>
+            <p className="auth-greeting">{recovery ? "Recuperação de acesso" : "Boas-vindas"}</p>
             <h1>{recovery ? "Alterar senha" : "Entrar"}</h1>
+            <p className="auth-lead">{recovery ? "Escolha uma nova senha para a sua conta." : "Acesse seu estabelecimento."}</p>
             <form noValidate onSubmit={auth}>
               <fieldset disabled={busy}>
                 {!recovery && (
@@ -380,8 +384,9 @@ export default function CloudApp() {
                 </button>
                 {!recovery && (
                   <>
+                    <div className="auth-divider"><span>ou</span></div>
                     <button className="auth-secondary" value="google">
-                      <GoogleMark /> Entrar com Google
+                      <img alt="" src="/google-sign-in.png" width="20" height="20"/> Entrar com Google
                     </button>
                     <button className="auth-link" value="reset">
                       Recuperar senha

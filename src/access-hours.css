@@ -1,0 +1,436 @@
+.auth-page.access-page {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  min-height: 100svh;
+  color: #30291f;
+  display: grid;
+  grid-template-columns: minmax(16rem, 29rem) minmax(18rem, 26rem);
+  gap: clamp(2rem, 7vw, 8rem);
+  place-content: center;
+  align-items: stretch;
+  padding: clamp(1.2rem, 5vw, 5rem);
+  background: #f8f6f2;
+  font-family: "Segoe UI", system-ui, sans-serif;
+}
+.access-page .auth-intro {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding: clamp(1.6rem, 4vw, 3.4rem);
+  border: 1px solid #e3d7c2;
+  border-radius: 1.5rem;
+  background:
+    radial-gradient(ellipse at 95% 100%, #dfc694 0%, transparent 65%),
+    linear-gradient(135deg, #fbfaf7, #f2e8d7);
+}
+.access-page .auth-intro .auth-brand {
+  color: #6d5430;
+}
+.access-page .auth-intro p {
+  max-width: 9em;
+  font:
+    normal clamp(2.4rem, 4.6vw, 4.6rem) / 1.04 Georgia,
+    serif;
+  letter-spacing: -0.045em;
+  color: #51402b;
+  margin-block: 2.8rem;
+}
+.access-page .auth-rule {
+  width: auto;
+  height: auto;
+  background: none;
+  color: #947549;
+  opacity: 0.65;
+}
+.access-page .auth-rule svg {
+  height: 6rem;
+  width: 6rem;
+  stroke-width: 0.8;
+}
+.access-page .auth-card {
+  align-self: center;
+  width: 100%;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+  padding: 1rem 0.25rem;
+  min-width: 0;
+}
+.access-page .auth-greeting {
+  margin: 1.8rem 0 0.25rem;
+  color: #73582f;
+  font-size: 0.84rem;
+}
+.access-page .auth-card h1 {
+  font:
+    normal 2.5rem/1.08 Georgia,
+    serif;
+  letter-spacing: -0.04em;
+  margin: 0.25rem 0;
+}
+.access-page .auth-lead {
+  color: #655e54;
+  margin: 0.4rem 0 1.45rem;
+}
+.access-page .auth-card :is(form, fieldset) {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+.access-page fieldset {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.85rem;
+}
+.access-page .auth-card label {
+  display: grid;
+  gap: 0.35rem;
+  font-size: 0.88rem;
+  font-weight: 550;
+}
+.access-page .auth-card input,
+.access-page .pass-field {
+  background: #fff;
+  border: 1px solid #d6cec1;
+  min-width: 0;
+  box-sizing: border-box;
+  border-radius: 0.7rem;
+}
+.access-page .auth-card input {
+  padding: 0.68rem 0.8rem;
+  min-height: 46px;
+}
+.access-page .pass-field input {
+  border: 0;
+  background: none;
+}
+.access-page .auth-card button {
+  box-sizing: border-box;
+  white-space: normal;
+  min-height: 44px;
+  line-height: 1.35;
+  transform: none;
+  margin: 0;
+}
+.access-page .auth-submit {
+  border-radius: 0.7rem;
+  background: #7c6035;
+  color: white;
+  font-weight: 600;
+}
+.access-page .auth-card .auth-secondary {
+  border: 1px solid #747775;
+  background: white;
+  border-radius: 0.7rem;
+  color: #1f1f1f;
+  font:
+    500 14px/20px "Google Sign In",
+    "Segoe UI",
+    sans-serif;
+  gap: 10px;
+  padding-inline: 12px;
+  border-color: #747775 !important;
+}
+.auth-divider {
+  display: flex;
+  gap: 0.7rem;
+  align-items: center;
+  color: #726c61;
+  font-size: 0.8rem;
+}
+.auth-divider::before,
+.auth-divider::after {
+  content: "";
+  height: 1px;
+  background: #dfd9d0;
+  flex: 1;
+}
+.access-page :focus-visible {
+  outline: 2px solid #866737;
+  outline-offset: 2px;
+}
+.preparation {
+  min-height: 100svh;
+  display: grid;
+  place-items: center;
+  margin: auto;
+  background: #f8f6f2;
+  color: #685435;
+  text-align: center;
+}
+.preparation section {
+  display: grid;
+  justify-items: center;
+  gap: 0.75rem;
+  max-width: 26rem;
+  padding: 1rem;
+}
+.preparation strong {
+  font:
+    500 1.6rem Georgia,
+    serif;
+}
+.preparation p {
+  margin: 0.25rem;
+  color: #665e53;
+}
+.preparation-progress {
+  width: 3rem;
+  height: 2px;
+  background: #ba995f;
+}
+.update-toast,
+.app-shell .update-toast {
+  box-sizing: border-box;
+  position: fixed;
+  inset: auto max(1rem, env(safe-area-inset-right))
+    max(1rem, env(safe-area-inset-bottom)) auto;
+  z-index: 18;
+  width: min(25rem, calc(100% - 2rem));
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0.62rem;
+  padding: 0.9rem;
+  border: 1px solid var(--line, #ddd4c6);
+  border-radius: 1rem;
+  color: var(--ink, #30291f);
+  background: var(--surface, #fff);
+  box-shadow: 0 5px 25px #3129171c;
+  font:
+    normal 0.88rem/1.4 "Segoe UI",
+    sans-serif;
+}
+.update-toast > svg {
+  color: var(--accent, #87683c);
+  stroke-width: 1.55;
+}
+.update-toast strong {
+  font-size: 0.94rem;
+  font-weight: 600;
+}
+.update-toast p {
+  margin: 0.25rem 0;
+  color: var(--muted, #675e52);
+}
+.update-actions {
+  display: flex;
+  gap: 0.3rem;
+  flex-wrap: wrap;
+  margin-top: 0.35rem;
+}
+.update-toast button,
+.app-shell .update-toast button {
+  min-width: 0;
+  min-height: 38px;
+  line-height: 1.25;
+  font-weight: 550;
+  padding: 0.35rem 0.55rem;
+  border: 0;
+  background: transparent;
+  color: var(--accent, #785b30);
+}
+.update-toast .update-actions button:first-child {
+  background: var(--accent-soft, #f2ecdf);
+  border-radius: 0.55rem;
+}
+.update-toast .update-close,
+.app-shell .update-toast .update-close {
+  padding: 0.35rem;
+  min-height: 32px;
+}
+.hours-editor,
+.hours-settings-link {
+  margin-block: 0.85rem;
+}
+.hours-settings-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.55rem 0;
+  color: var(--accent);
+}
+.hours-editor form {
+  display: grid;
+  gap: 0.9rem;
+  max-width: 36rem;
+}
+.hours-editor .hours-period {
+  display: grid;
+  align-items: end;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+  gap: 0.5rem;
+  margin-bottom: 0.45rem;
+}
+.hours-editor :is(input, select, fieldset) {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.hours-editor .hours-period input {
+  width: 100%;
+}
+.hours-editor .hours-toggle,
+.hours-copy label {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  min-height: 40px;
+}
+.hours-editor input[type="checkbox"] {
+  min-height: 1rem;
+  width: 1rem;
+}
+.hours-copy {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+}
+.day-hours {
+  display: block;
+  color: var(--muted);
+  font-size: 0.78rem;
+  padding: 0.25rem 0;
+}
+.ma-date[data-closed="true"] span {
+  color: var(--muted);
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+.week-slots button {
+  min-height: 32px;
+  margin: 2px;
+}
+@media (max-width: 767px) {
+  .auth-page.access-page {
+    display: grid;
+    grid-template-columns: minmax(0, 25rem);
+    align-content: safe center;
+    min-height: 100svh;
+    padding: max(1.3rem, env(safe-area-inset-top))
+      max(1.15rem, env(safe-area-inset-right))
+      max(1.4rem, env(safe-area-inset-bottom))
+      max(1.15rem, env(safe-area-inset-left));
+    background: linear-gradient(155deg, #f5eddf 0, #fff 38%);
+  }
+  .access-page .auth-intro {
+    display: none;
+  }
+  .access-page .auth-card {
+    padding: 0.25rem 0;
+  }
+  .update-toast,
+  .app-shell .update-toast {
+    width: min(25rem, calc(100% - 1rem));
+    right: 0.5rem;
+    bottom: calc(4.3rem + env(safe-area-inset-bottom));
+    padding: 0.65rem;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .preparation-progress {
+    animation: gl-breathe 1.3s ease-in-out infinite alternate;
+  }
+  .update-toast {
+    animation: gl-enter 0.18s ease-out;
+  }
+  @keyframes gl-breathe {
+    to {
+      opacity: 0.3;
+    }
+  }
+  @keyframes gl-enter {
+    from {
+      opacity: 0;
+    }
+  }
+}
+
+.dashboard-placeholder {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.7rem;
+}
+.dashboard-placeholder span {
+  height: 6rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 0.85rem;
+}
+
+.update-toast[data-closing="true"] {
+  animation: gl-exit 0.14s ease-in both;
+}
+@keyframes gl-exit {
+  to {
+    opacity: 0;
+  }
+}
+
+.app-shell .day-availability {
+  margin: 0.45rem 0;
+  padding: 0.3rem 0.55rem;
+  border: 1px solid var(--line);
+  border-radius: 0.65rem;
+  background: var(--surface);
+  font-size: 0.8rem;
+}
+.day-availability > div {
+  padding: 0.4rem;
+}
+.day-availability summary {
+  min-height: 36px;
+  cursor: pointer;
+}
+.day-availability p {
+  color: var(--muted);
+  padding: 0.22rem 0;
+}
+.hours-custom,
+.hours-slots {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.4rem;
+}
+.hours-custom input {
+  width: 100%;
+  min-width: 0;
+}
+.hours-editor {
+  scroll-margin-top: 4rem;
+}
+.preparation section {
+  width: min(100%, 28rem);
+}
+.preparation p {
+  min-height: 2.6em;
+}
+
+@font-face {
+  font-family: "Google Sign In";
+  src: url("/google-sign-in-font.ttf") format("truetype");
+  font-weight: 500;
+  font-display: optional;
+}
+.hours-editor .hours-periods > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.hours-editor form > fieldset {
+  display: grid;
+  gap: 0.85rem;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { AgendaCalendar, calendarRange } from "./components/AgendaCalendar";
 import { MobileAgenda } from "./components/MobileAgenda";
 import { offsetDate } from "./OverviewCashChart";
-import { today } from "./domain";
+import { businessToday, suggestions, hoursConflicts, scheduledRows } from "./opening-hours";
 import type { Entity } from "./cloud-sync";
 export default function CloudCalendar({
   records,
@@ -17,7 +17,9 @@ export default function CloudCalendar({
   onAppointment: (id: string) => void;
   moveAppointment?: (id: string, start: string) => void;
 }) {
-  const [reference, setReference] = useState(today()),
+  const hours = records.find(r=>r.collection==="register" && r.id==="opening-hours")?.body?.hours;
+  const now = businessToday(hours);
+  const [reference, setReference] = useState(now),
     [view, setView] = useState("week");
   const weekStart = calendarRange(reference, "week").from;
   const week = Array.from({ length: 7 }, (_, i) => offsetDate(weekStart, i));
@@ -35,6 +37,7 @@ export default function CloudCalendar({
       r.body?.start &&
       r.body.status !== "Arquivado",
   );
+  const warnings=hoursConflicts(hours,scheduledRows(bookings));
   const filtered = bookings.filter(
     (r) =>
       (!service || r.body?.service === service) &&
@@ -44,6 +47,7 @@ export default function CloudCalendar({
   const appointments = filtered.map(({ body: b, id: calendarId }, id) => ({
     id,
     calendarId,
+    hoursWarning: warnings.get(calendarId),
     clientLabel: names[indexes.get(b!.client ?? "") ?? -1]?.body?.name ?? (compact ? undefined : b!.name),
     serviceLabel: names[indexes.get(b!.service ?? "") ?? -1]?.body?.name ?? (compact ? b!.name : ""),
     start: b!.start!,
@@ -67,20 +71,16 @@ export default function CloudCalendar({
         { reason: r.body!.description ?? null },
       ]),
   );
-  const availableSlots = (day: string) => Array.from(
-    { length: 20 },
-    (_, i) =>
-      `${String(8 + Math.floor(i / 2)).padStart(2, "0")}:${i % 2 ? "30" : "00"}`,
-  ).filter((time) => {
-    const start = new Date(day + "T" + time).getTime();
+  const availableSlots = (day: string) => suggestions(hours,day).filter((time) => {
+    const start = new Date(day + "T" + time + "Z").getTime();
     return !bookings.some((r) => {
       const b = r.body!;
-      const begins = new Date(b.start!).getTime();
+      const begins = new Date(b.start!+"Z").getTime();
       return (
         (b.professional || undefined) === selectedProfessional &&
         ["Agendado", "Confirmado", "Em atendimento"].includes(b.status ?? "") &&
-        start < begins + (b.duration ?? 60) * 60000 &&
-        start + 3600000 > begins
+        start < begins + ((b.duration ?? 60)+(hours?.gap ?? 0)) * 60000 &&
+        start + (60+(hours?.gap ?? 0))*60000 > begins
       );
     });
   });
@@ -126,7 +126,7 @@ export default function CloudCalendar({
         )}
       </div>
   );
-  if (compact) return <MobileAgenda reference={reference} select={setReference} appointments={appointments}
+  if (compact) return <MobileAgenda availableSlots={availableSlots} hours={hours} now={now} reference={reference} select={setReference} appointments={appointments}
     blockedDays={blockedDays} filters={filters} activeFilters={[service, status, professional].filter(Boolean).length}
     edit={onAppointment} freeSlots={freeSlots}
     slotProfessional={activeProfessionals.length ? professionals.find(r => r.id === selectedProfessional)?.body?.name ?? "Sem profissional" : undefined}
@@ -140,14 +140,14 @@ export default function CloudCalendar({
           <strong>{day.slice(-2)}</strong>
         </button>)}
       </div>}
-      <AgendaCalendar
+      <AgendaCalendar hours={hours} now={now} slots={availableSlots} bookSlot={create && ((date,time)=>create(date,time,selectedProfessional))}
         reference={reference}
         onReference={setReference}
         view={view}
         appointments={appointments}
         blockedDays={blockedDays}
         name={(index) => names[index]?.body?.name ?? "Cadastro arquivado"}
-        create={create && ((date) => create(date, undefined, selectedProfessional))}
+        create={create && ((date) => create(date, hours ? availableSlots(date)[0] : undefined, selectedProfessional))}
         edit={(a) => onAppointment(filtered[a.id].id)}
         moveAppointment={moveAppointment && ((a, date) => moveAppointment(filtered[a.id].id, date + a.start.slice(10, 16)))}
         professionalName={(a) => professionals.find((r) => r.id === filtered[a.id].body?.professional)?.body?.name}

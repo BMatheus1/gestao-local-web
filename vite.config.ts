@@ -5,6 +5,8 @@ import tailwind from "@tailwindcss/vite";
 import { VitePWA } from "vite-plugin-pwa";
 
 export default defineConfig(({ command, mode }) => {
+  const buildId = process.env.CF_PAGES_COMMIT_SHA || Date.now().toString(36);
+  const workerInfo = "update-" + buildId + ".js";
   const demo = mode === "demo";
   if (demo && process.env.CF_PAGES)
     throw Error("A publicação comercial exige autenticação.");
@@ -21,6 +23,12 @@ export default defineConfig(({ command, mode }) => {
       {
         name: "gestao-local-build",
         generateBundle() {
+          this.emitFile({type:"asset",fileName:workerInfo,source:
+            `self.addEventListener("message",event=>{
+              if(event.data?.type==="GL_VERSION") event.ports[0]?.postMessage(${JSON.stringify(buildId)});
+              if(event.data?.type==="GL_TAB_COUNT") event.waitUntil(self.clients.matchAll({type:"window",includeUncontrolled:true}).then(windows=>event.ports[0]?.postMessage(windows.filter(w=>w.url.startsWith(self.registration.scope)).length)));
+            });`});
+
           this.emitFile({
             type: "asset",
             fileName: "version.json",
@@ -35,6 +43,8 @@ export default defineConfig(({ command, mode }) => {
       tailwind(),
       VitePWA({
         registerType: "prompt",
+        includeAssets:["google-sign-in.png","google-sign-in-font.ttf"],
+        workbox:{importScripts:["/"+workerInfo]},
         manifest: {
           id: "/",
           name: "Gestão Local",

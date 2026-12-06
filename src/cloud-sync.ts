@@ -28,6 +28,7 @@ export type Entity = {
     email?: string;
     category?: string;
     catalog?: CategoryCatalog;
+    hours?: import("./opening-hours").Hours;
     use?: string;
     brand?: string;
     origin?: string;
@@ -80,7 +81,8 @@ export type Entity = {
       | "goal"
       | "reserve"
       | "blockedDay"
-      | "professional";
+      | "professional"
+      | "openingHours";
   } | null;
 };
 export type Pending = {

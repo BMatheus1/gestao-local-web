@@ -1,11 +1,13 @@
 import { lazy, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
+import Preparation from "./Preparation";
 import UpdateNotice from "./UpdateNotice";
 import "./style.css";
 import "./interface.css";
 import "./overview.css";
 import "./references.css";
+import "./access-hours.css";
 const App =
   import.meta.env.MODE === "demo" &&
   ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname)
@@ -14,7 +16,7 @@ const App =
 createRoot(document.getElementById("root")!).render(
   <BrowserRouter>
     <UpdateNotice />
-    <Suspense fallback={<main role="status">Carregando Gestão Local…</main>}>
+    <Suspense fallback={<Preparation message="Iniciando Gestão Local…"/>}>
       <App />
     </Suspense>
   </BrowserRouter>,

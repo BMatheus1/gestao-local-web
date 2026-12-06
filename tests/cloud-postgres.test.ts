@@ -38,6 +38,7 @@ beforeAll(async () => {
     "202612050003_catalog_operations.sql",
     "202612050004_team_and_sale_cancellation.sql",
     "202612050005_booking_record.sql",
+    "202612060001_opening_hours.sql",
   ])
     await db.exec(await readFile("supabase/migrations/" + file, "utf8"));
   await db.query("insert into auth.users values($1),($2)", [user, other]);
@@ -333,6 +334,12 @@ it("concilia duas filas de dispositivos com o banco após reconectar", async () 
   }
   const sync = (cache: CloudCache, connected = true) =>
     synchronize(transport(connected), cache, w, signal);
+  const priorSettings=(await db.query<{s:object}>("select gl_backup($1) s",[w])).rows[0].s;
+  const timetable={zone:"America/Sao_Paulo",gap:0,week:Array(7).fill([{from:"08:00",to:"18:00"}]),exceptions:[]};
+  await web.enqueueCommand({action:"openingHours",target:"opening-hours",expected:0,settings:JSON.stringify(timetable)});
+  await sync(web);await sync(mobile);
+  expect((await mobile.records.get(["register","opening-hours"]))?.body?.hours).toEqual(timetable);
+  await db.query("select gl_restore($1,(select revision from gl_workspace where id=$1),$2)",[w,JSON.stringify(priorSettings)]);
   const target = crypto.randomUUID();
   await web.enqueueCommand({
     action: "booking",
@@ -819,4 +826,34 @@ it("desmarca com sinal, libera a vaga e protege o histórico mesmo após estorno
   expect(entries.rows).toEqual([{amount:"5000"},{amount:"-5000"}]);
   await db.query("select gl_restore($1,(select revision from gl_workspace where id=$1),$2)",[w, JSON.stringify(snapshot)]);
   expect((await db.query("select body->>\'name\' as name from gl_record where workspace=$1 and collection=\'bookings\' and id=$2",[w,next.target])).rows[0]).toEqual({name:"Nome corrigido"});
+});
+
+it("sincroniza expediente, protege encaixes por estabelecimento e restaura o backup com seus atendimentos",async()=>{
+  await login("authenticated",user);
+  const client=crypto.randomUUID(),service=crypto.randomUUID(),target=crypto.randomUUID();
+  for(const [id,kind] of [[client,"client"],[service,"service"]]) await db.query("select gl_edit($1,$2,'names',$3,0,$4)",[w,crypto.randomUUID(),id,JSON.stringify({kind,name:kind})]);
+  const booking={action:"booking",target,client,service,name:"Consulta",amount:10000,start:"2041-02-04T08:00",duration:30};
+  const expected=await finance(booking);
+  const spans=[{from:"09:00",to:"12:00"},{from:"13:00",to:"18:00"}];
+  const h={zone:"America/Sao_Paulo",gap:15,week:Array(7).fill(spans),exceptions:[{from:"2041-02-06",to:"2041-02-07",label:"Folga",periods:[]}]};
+  const previous=(await db.query<{revision:number}>("select revision from gl_record where workspace=$1 and id='opening-hours'",[w])).rows[0];
+  const command={action:"openingHours",target:"opening-hours",expected:previous?.revision ?? 0,settings:JSON.stringify(h)};
+  const op=crypto.randomUUID(), r=await finance(command,op);
+  expect(await finance(command,op)).toBe(r);
+  const records=async()=> (await db.query<{body:Record<string,unknown>}>("select body from gl_record where workspace=$1 and collection='bookings' and id=$2",[w,target])).rows[0].body;
+  expect(await records()).toMatchObject({status:"Confirmado",start:booking.start,amount:10000});
+  const reschedule=(start:string,extra={})=>db.query("select gl_reschedule($1,$2,$3)",[w,crypto.randomUUID(),JSON.stringify({action:"reschedule",target,expected,start,duration:60,...extra})]);
+  await expect(reschedule("2041-02-04T11:30")).rejects.toThrow("Fora do expediente");
+  await expect(reschedule("2041-02-06T10:00")).rejects.toThrow("Fora do expediente");
+  await reschedule("2041-02-06T10:00",{outsideConfirmed:"yes"});
+  const another={...booking,target:crypto.randomUUID(),start:"2041-02-06T11:05",outsideConfirmed:"yes"};
+  await expect(finance(another)).rejects.toThrow("intervalo");
+  await finance({...another,start:"2041-02-06T11:15"});
+  const snap=(await db.query<{s:object}>("select gl_backup($1) s",[w])).rows[0].s;
+  await finance({...command,expected:r,settings:JSON.stringify({...h,gap:0})});
+  await db.query("select gl_restore($1,(select revision from gl_workspace where id=$1),$2)",[w,JSON.stringify(snap)]);
+  expect((await db.query("select body->'hours' as hours from gl_record where workspace=$1 and id='opening-hours'",[w])).rows).toEqual([{hours:h}]);
+  await login("authenticated",other);
+  expect((await db.query("select * from gl_record where workspace=$1 and id='opening-hours'",[w])).rows).toEqual([]);
+  await expect(db.query("select gl_finance($1,$2,$3)",[foreign,op,JSON.stringify(command)])).rejects.toThrow("Acesso");
 });

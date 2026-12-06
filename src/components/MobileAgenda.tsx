@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { CalendarDays, CalendarPlus, ChevronDown, ChevronLeft, ChevronRight, Clock3, Plus, SlidersHorizontal } from "lucide-react";
-import { today } from "../domain";
+import DayAvailability from "./DayAvailability";
+import { hoursLabel,scheduleFor,type Hours } from "../opening-hours";
 import { offsetDate } from "../OverviewCashChart";
 import { calendarRange } from "./AgendaCalendar";
 import "./mobile-agenda.css";
@@ -16,15 +17,15 @@ const dateLabel = (day: string, options: Intl.DateTimeFormatOptions) =>
   new Date(day + "T12:00").toLocaleDateString("pt-BR", options);
 const weekdays = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
 
-type Event = { calendarId: string; start: string; duration: number; clientLabel?: string; serviceLabel?: string; status: string };
-type Props = {
+type Event = { hoursWarning?:string; calendarId: string; start: string; duration: number; clientLabel?: string; serviceLabel?: string; status: string };
+type Props = { availableSlots?:(day:string)=>string[]; hours?:Hours;now:string;
   reference: string; select: (date: string) => void; appointments: Event[]; filters: ReactNode;
   blockedDays: Map<string, {reason: string | null}>; freeSlots: string[];
   create?: (date: string, time?: string) => void; edit: (id: string) => void;
   activeFilters: number; slotProfessional?: string;
 };
 
-export function MobileAgenda({reference, select, appointments, filters, activeFilters, blockedDays, freeSlots, create, edit, slotProfessional}: Props) {
+export function MobileAgenda({availableSlots,hours,now,reference, select, appointments, filters, activeFilters, blockedDays, freeSlots, create, edit, slotProfessional}: Props) {
   const [view, setView] = useState<"day" | "week" | "month">("day");
   const [moreSlots, setMoreSlots] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -46,7 +47,7 @@ export function MobileAgenda({reference, select, appointments, filters, activeFi
       workspace.style.removeProperty("--agenda-keyboard");
     };
   }, []);
-  const now = today();
+
   const weekStart = calendarRange(reference, "week").from;
   const week = Array.from({length: 7}, (_, i) => offsetDate(weekStart, i));
   const month = calendarRange(reference, "month");
@@ -74,9 +75,9 @@ export function MobileAgenda({reference, select, appointments, filters, activeFi
   }
   function dateButton(day: string, i: number, monthly: boolean) {
     const count = byDay.get(day)?.length ?? 0;
-    return <button key={day} type="button" className="ma-date" data-date={day} aria-pressed={day === reference}
+    return <button key={day} type="button" className="ma-date" data-closed={hours ? !scheduleFor(hours,day).periods.length : false} data-date={day} aria-pressed={day === reference}
       aria-current={day === now ? "date" : undefined} data-outside={monthly && day.slice(0,7) !== reference.slice(0,7)}
-      aria-label={dateLabel(day,{dateStyle:"full"}) + " · " + count + " atendimento(s)"}
+      aria-label={dateLabel(day,{dateStyle:"full"}) + " · " + count + " atendimento(s)" + (hours ? " · "+hoursLabel(hours,day) : "")}
       onClick={() => {
         if (day === reference && view !== "week" && create && !blockedDays.has(day)) {
           create(day, freeSlots[0]);
@@ -97,14 +98,16 @@ export function MobileAgenda({reference, select, appointments, filters, activeFi
         {events.length > 0 && <span>{events.length} {events.length === 1 ? "atendimento" : "atendimentos"}</span>}
         {create && view === "week" && !blocked && <button className="ma-icon" aria-label={"Novo atendimento em "+day} onClick={() => {pick(day); create(day);}}><Plus size={17}/></button>}
       </div>
+      {hours && <small className="day-hours">{hoursLabel(hours,day)}</small>}
       {blocked && <p className="ma-notice">Agenda bloqueada{blocked.reason ? " · "+blocked.reason : ""}</p>}
       {events.length ? events.map(event => <button className="ma-event" key={event.calendarId} onClick={() => edit(event.calendarId)}>
         <span className="ma-time">{event.start.slice(11,16)}<small>{event.duration} min</small></span>
         <span className="ma-event-body" data-status={event.status}>
           <strong>{event.clientLabel || "Cliente sem cadastro"}</strong><span>{event.serviceLabel || "Serviço sem identificação"}</span>
-          <small>{event.status}</small>
+          <small>{event.status}{event.hoursWarning && " · "+event.hoursWarning}</small>
         </span><ChevronRight size={16} aria-hidden="true"/>
       </button>) : !blocked && <p className="ma-empty"><CalendarDays size={17}/>Nenhum atendimento{activeFilters ? " com estes filtros" : ""}.</p>}
+      {hours && !blocked && <DayAvailability key={day} hours={hours} day={day} slots={view==="week" ? availableSlots?.(day) : undefined} create={create}/>}
     </div>;
   }
   return <div className="mobile-agenda" data-view={view}>

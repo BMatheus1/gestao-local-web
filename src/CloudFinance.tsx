@@ -1,3 +1,4 @@
+import { outsideHours, hoursLabel } from "./opening-hours";
 import { ReceiptText } from "lucide-react";
 import { Pencil, CalendarX2, CalendarCheck2, CheckCheck, Wallet, Package, Search, SlidersHorizontal, History, Archive, Boxes, PackageX, TriangleAlert, Coins } from "lucide-react";
 import { categoryOptions, type CategoryCatalog } from "./CategorySettings";
@@ -134,7 +135,22 @@ export default function CloudFinance({
         Number(r.body!.amount),
     0,
   );
+  const hours = records.find(r=>r.collection==="register" && r.id==="opening-hours")?.body?.hours;
   async function enqueue(cmd: Command) {
+    if ((cmd.action==="booking" || cmd.action==="reschedule") && typeof cmd.start==="string") {
+      const start=cmd.start, duration=Number(cmd.duration);
+      const begin=Date.parse(start+"Z"), gap=hours?.gap ?? 0;
+      const conflict=records.some(r=>r.collection==="bookings" && r.id!==cmd.target && r.body?.start &&
+        ["Agendado","Confirmado","Em atendimento"].includes(r.body.status ?? "") &&
+        (r.body.professional || "")===(cmd.professional || "") &&
+        begin < Date.parse(r.body.start+"Z")+((r.body.duration ?? 60)+gap)*60000 &&
+        begin+(duration+gap)*60000 > Date.parse(r.body.start+"Z"));
+      if(conflict) throw Error("Horário ocupado ou intervalo entre atendimentos insuficiente.");
+      if(hours && outsideHours(hours,start,duration)) {
+        if(!window.confirm("O atendimento fica fora do expediente ("+hoursLabel(hours,start.slice(0,10))+"). Autorizar este horário excepcional?")) throw Error("Escolha outro horário para continuar.");
+        cmd.outsideConfirmed="yes";
+      }
+    }
     await db.enqueueCommand(cmd);
     changed();
     notify(
@@ -725,6 +741,7 @@ export default function CloudFinance({
             }
           />
         )}
+        {editable && page === "/agenda" && <Link className="hours-settings-link" to="/configuracoes?secao=business#horarios"><SlidersHorizontal size={16}/>Configurações da agenda</Link>}
         {editable && page === "/agenda" && <CloudProfessionals records={professionals} enqueue={enqueue} />}
         {editable && page !== "/servicos" && (
           <WorkPanel title={page === "/agenda" ? "Novo atendimento" : page === "/estoque" ? "Cadastro e compra" : page === "/vendas" ? "Venda rápida" : "Novo lançamento"} open={formOpen} close={formOpen ? closeOperation : () => {}}>
