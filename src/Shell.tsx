@@ -164,17 +164,6 @@ export default function Shell({
           </div>
           <div className="header-actions">
             {sync}
-            {profile && (
-              <button
-                type="button"
-                className="secondary account-button"
-                aria-label="Abrir menu da conta"
-                onClick={() => account.current?.showModal()}
-              >
-                <UserRound size={19} />
-                <span>Conta</span>
-              </button>
-            )}
           </div>
         </header>
         <main

@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import ThemeGallery from "./ThemeGallery";
 import { Check, Palette, ScanFace, Store } from "lucide-react";
 import type { CloudCache, Entity } from "./cloud-sync";
 import { identitySchema } from "./identity";
@@ -111,6 +112,7 @@ export default function CloudIdentity({
           <small>Prévia no painel</small>
           <strong>{draft.displayName || draft.name || "Gestão Local"}</strong>
         </div>
+        <div className="preview-components"><strong>Agenda</strong><em>Confirmado</em></div>
       </div>
       {!section && <div
         className="segmented identity-steps"
@@ -243,49 +245,11 @@ export default function CloudIdentity({
               <option value="dark">Escuro</option>
             </select>
           </label>
-          <div className="palette-picker"><label>Paleta de cores</label>
-            <div role="group" aria-label="Paleta de cores" className="palette-swatches">
-              {themes.map((p) => (
-                <button key={p.id} type="button" title={p.name} aria-label={p.name}
-                  aria-pressed={(draft.palette || preset.id) === p.id}
-                  onClick={() => setDraft({ ...draft, palette: p.id, accent: "", secondary: "" })}
-                  style={{ background: `linear-gradient(${p.primary} 0 48%, ${p.background} 48%)` }}
-                >{(draft.palette || preset.id) === p.id && <Check size={17} />}</button>
-              ))}
-            </div>
-          </div>
-          <label>
-            Destaque
-            <input
-              value={draft.accent}
-              placeholder="Cor da paleta"
-              maxLength={7}
-              onChange={(e) => setDraft({ ...draft, accent: e.target.value })}
-            />
-          </label>
-          <label>
-            Cor secundária
-            <input
-              maxLength={7}
-              value={draft.secondary}
-              placeholder={preset.secondary}
-              onChange={(event) =>
-                setDraft({ ...draft, secondary: event.target.value })
-              }
-            />
-          </label>
-          <label>
-            Seletor de cor
-            <input
-              type="color"
-              value={
-                /^#[0-9a-f]{6}$/i.test(draft.accent)
-                  ? draft.accent
-                  : preset.primary
-              }
-              onChange={(e) => setDraft({ ...draft, accent: e.target.value })}
-            />
-          </label>
+          <ThemeGallery active={draft.palette||preset.id} select={(id,dark)=>setDraft({...draft,palette:id,theme:dark?"dark":"light",accent:"",secondary:""})}/>
+          <div className="field-grid theme-colors">{(["accent","secondary"] as const).map((k,i)=><label key={k}>{i?"Cor secundária":"Cor principal"}<input type="color" value={/^#[0-9a-f]{6}$/i.test(draft[k])?draft[k]:i?preset.secondary:preset.primary} onChange={e=>setDraft({...draft,[k]:e.target.value})}/></label>)}</div>
+          <details><summary>Cores avançadas</summary>{(["accent","secondary"] as const).map((k,i)=><label key={k}>{i?"Hexadecimal secundário":"Hexadecimal principal"}<input value={draft[k]} maxLength={7} placeholder={i?preset.secondary:preset.primary} onChange={e=>setDraft({...draft,[k]:e.target.value})}/></label>)}</details>
+          <button className="secondary" type="button" onClick={()=>setDraft({...draft,accent:"",secondary:""})}>Restaurar cores da paleta</button>
+          <button className="secondary" type="button" onClick={()=>setDraft({...draft,palette:current?.palette??"",theme:current?.theme??"light",accent:current?.accent??"",secondary:current?.secondary??""})}>Cancelar prévia de cores</button>
           <Button
             type="button"
             variant="ghost"

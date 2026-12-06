@@ -18,6 +18,7 @@ export default defineConfig(({ command, mode }) => {
       );
   }
   return {
+    define:{__GL_BUILD__:JSON.stringify({id:buildId,date:new Date().toISOString()})},
     build: { outDir: demo ? "dist-demo" : "dist" },
     plugins: [
       {

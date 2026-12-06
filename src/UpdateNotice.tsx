@@ -1,8 +1,13 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { RefreshCw, X } from "lucide-react";
 import { createPortal } from "react-dom";
 import type { CloudCache } from "./cloud-sync";
 
+let availableVersion="";
+const subscribeVersion=(fn:()=>void)=>{window.addEventListener("gl-version",fn);return ()=>window.removeEventListener("gl-version",fn)};
+export const useAvailableVersion=()=>useSyncExternalStore(subscribeVersion,()=>availableVersion);
+let activeSyncs=0;
+export function beginSync(){activeSyncs++;return ()=>{activeSyncs--};}
 let cache: CloudCache | undefined;
 export function guardUpdates(db: CloudCache) {
   cache = db;
@@ -33,7 +38,9 @@ export default function UpdateNotice() {
   const [visible, show] = useState(false),
     [message, say] = useState(""),
     [applying, apply] = useState(false);
-  const [closing, close] = useState(false);
+  const panel=useRef<HTMLDialogElement>(null);
+  useEffect(()=>{availableVersion=notice?.version??"";dispatchEvent(new Event("gl-version"))},[notice]);
+  useEffect(()=>{if(visible&&!panel.current?.open)panel.current?.showModal()},[visible]);
   const [dirty] = useState(() => new Set<HTMLFormElement>());
   useEffect(() => {
     const mark = (event: Event) => {
@@ -64,13 +71,7 @@ export default function UpdateNotice() {
         if (!alive || registration?.waiting !== worker) return;
         setNotice({ version, worker });
         say("");
-        let dismissed = false;
-        try {
-          dismissed = localStorage.getItem("gl-deferred-update") === version;
-        } catch {
-          /* storage unavailable */
-        }
-        show(manual || !dismissed);
+        if(manual)show(true);
         manual = false;
       } catch {
         if (alive && manual) {
@@ -138,6 +139,7 @@ export default function UpdateNotice() {
     }
     if (dirty.size || document.querySelector("dialog[open] form"))
       throw Error("Salve ou feche o formulário antes de atualizar.");
+    if (activeSyncs) throw Error("Aguarde a sincronização em andamento.");
     if (cache && (await cache.queue.count()))
       throw Error("Aguarde a sincronização das alterações antes de atualizar.");
   }
@@ -186,27 +188,12 @@ export default function UpdateNotice() {
     }
   }
   function dismiss() {
-    if (notice)
-      try {
-        localStorage.setItem("gl-deferred-update", notice.version);
-      } catch {
-        /* storage unavailable */
-      }
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) show(false);
-    else close(true);
+    show(false);
     say("");
   }
   if (!visible) return null;
   return createPortal(
-    <aside
-      className="update-toast"
-      data-closing={closing}
-      onAnimationEnd={(e) => {
-        if (closing && e.target === e.currentTarget) {
-          show(false);
-          close(false);
-        }
-      }}
+    <dialog ref={panel} className="sheet version-dialog" onCancel={e=>{if(applying)e.preventDefault();else dismiss()}}
       aria-label="Atualização do aplicativo"
     >
       <RefreshCw size={20} />
@@ -216,7 +203,7 @@ export default function UpdateNotice() {
             ? "Uma nova versão está disponível"
             : "Atualização do aplicativo"}
         </strong>
-        <p role="status">{message || "Melhorias para a sua experiência."}</p>
+        <p role="status">{message || "Você pode atualizar agora ou continuar usando esta versão."}</p>
         {notice && (
           <div className="update-actions">
             <button disabled={applying} onClick={update}>
@@ -236,7 +223,7 @@ export default function UpdateNotice() {
       >
         <X size={16} />
       </button>
-    </aside>,
+    </dialog>,
     document.querySelector(".app-shell") ?? document.body,
   );
 }

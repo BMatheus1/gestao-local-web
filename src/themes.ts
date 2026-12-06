@@ -31,6 +31,7 @@ function luminance(color: string) {
   });
   return c[0] * 0.2126 + c[1] * 0.7152 + c[2] * 0.0722;
 }
+export const isDarkPreset=(p:{surface:string})=>luminance(p.surface)<0.3;
 export function contrast(a: string, b: string) {
   const x = luminance(a),
     y = luminance(b);
@@ -87,13 +88,13 @@ export function identityTheme(
 ) {
   const preset = themes.find((t) => t.id === identity?.palette) ?? themes[0];
   const base =
-    identity?.theme === "dark" && preset.id !== "midnight-gold"
+    identity?.theme === "dark" && !isDarkPreset(preset)
       ? themes.find((t) => t.id === "midnight-gold")!
       : preset;
   return themeStyle({
     theme_id: base.id,
     primary:
-      identity?.accent ??
+      identity?.accent ||
       (identity?.theme === "dark" && preset.id === "golden-white"
         ? base.primary
         : preset.primary),

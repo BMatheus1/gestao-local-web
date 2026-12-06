@@ -1,3 +1,5 @@
+import NotificationCenter from "./NotificationCenter";
+import HelpCenter from "./HelpCenter";
 import CustomerProfile from "./CustomerProfile";
 import CloudCalculator from "./CloudCalculator";
 import CloudLoyalty from "./CloudLoyalty";
@@ -22,7 +24,8 @@ import type { ReactNode } from "react";
 import CloudRegister from "./CloudRegister";
 import Preparation from "./Preparation";
 import HoursEditor from "./HoursEditor";
-import { guardUpdates } from "./UpdateNotice";
+import SystemStatus from "./SystemStatus";
+import { guardUpdates, beginSync } from "./UpdateNotice";
 import CloudIdentity from "./CloudIdentity";
 import { identityTheme } from "./themes";
 import CloudFinance from "./CloudFinance";
@@ -68,13 +71,14 @@ export default function CloudDirectory({
   const settingsNav = [
     ["business", "Estabelecimento", "Nome, contato e responsável", Store],
     ["appearance", "Aparência", "Logo, cores e tema", Palette],
+    ["notifications","Notificações","Categorias e antecedência dos lembretes",SlidersHorizontal],
     ["features","Funcionalidades opcionais","Combos, pacotes e fidelidade",Layers3],
     ["personal", "Personalização", "Indicadores e atalhos", SlidersHorizontal],
     ["practice", "Cadastros e sugestões", "Áreas de atuação e categorias", Layers3],
     ["account", "Conta e segurança", "Conta conectada e permissões", ShieldCheck],
     ["sync", "Dados e sincronização", "Estado e transferência de dados", RefreshCw],
     ["backup", "Backup", "Cópia criptografada e Google Drive", Cloud],
-    ["about", "Sobre", "Informações do aplicativo", Info],
+    ["about", "Sobre e ajuda", "Orientações e informações do aplicativo", Info],
   ] as const;
   const selectedSettings = settingsNav.find(([id]) => id === params.get("secao"));
   const settingsPage = selectedSettings?.[0] ?? (editable ? "business" : "account");
@@ -97,6 +101,7 @@ export default function CloudDirectory({
   const [syncedRecords, show] = useState<Entity[]>([]),
     [pending, queue] = useState<Pending[]>([]),
     [status, notify] = useState("");
+  const [syncState,setSyncState]=useState("busy");
   const hoursDraft=pending.find(p=>!p.conflict && p.command?.action==="openingHours");
   const records=useMemo(()=>{
     const settings=hoursDraft?.command?.settings;
@@ -153,6 +158,7 @@ export default function CloudDirectory({
       if (ac.signal.aborted) return;
       clearTimeout(retry);
       running = true;
+      setSyncState("busy");const done=beginSync();
       try {
         do {
           again = false;
@@ -164,8 +170,9 @@ export default function CloudDirectory({
         if(ac.signal.aborted) return;
         show(synced);
         checkIdentity(true);
-        notify("Sincronizado.");
+        setSyncState("synced");notify("Sincronizado.");
       } catch (err) {
+        if (!ac.signal.aborted)setSyncState("error");
         if (!ac.signal.aborted)
           notify(
             navigator.onLine
@@ -177,7 +184,7 @@ export default function CloudDirectory({
           delay = Math.min(120000, 2 * delay);
         }
       } finally {
-        running = false;
+        done();running = false;
       }
     }
     const sub = liveQuery(async () => ({
@@ -263,6 +270,7 @@ export default function CloudDirectory({
       notify("Já existe uma alteração pendente para este registro.");
     }
   }
+  const notificationProps={client,workspace,user,records,pending:pending.length,failed:pending.some(p=>!!p.conflict)||syncState==="error"};
   const features=records.find(r=>r.collection==="register" && r.id==="features");
   const offerTabs=(["combo","package"] as const).filter(type=>features?.body?.[type] || records.some(r=>r.body?.type===type || r.body?.contract?.type===type));
   const offerTab=page==="/servicos"?offerTabs.find(type=>type===params.get("oferta")):undefined;
@@ -291,17 +299,7 @@ export default function CloudDirectory({
       logo={identity?.body?.logo}
       profile={(toggle) => <>{pending.length > 0 && <p role="status">{pending.length} operação(ões) ficam guardadas neste dispositivo até você voltar à conta e sincronizar.</p>}{profile(toggle)}</>}
       sync={
-        <span className="sync-pill" role="status">
-          {pending.length
-            ? pending.length + " pendente(s)"
-            : status.startsWith("Sincronizado")
-              ? "Tudo atualizado"
-              : status.startsWith("Offline")
-                ? "Sem conexão"
-                : status
-                  ? "Sincronização pendente"
-                  : "Sincronizando…"}
-        </span>
+        <><NotificationCenter key={user+workspace} {...notificationProps}/><SystemStatus pending={pending.length} error={notificationProps.failed} sync={syncState}/></>
       }
       scope={user + ":" + workspace}
       colors={identityTheme(identity?.body)}
@@ -378,6 +376,7 @@ export default function CloudDirectory({
             {editable && settingsPage === "practice" && identity?.body && (
               <CategorySettings identity={identity} db={db} changed={() => refresh((t) => t + 1)} />
             )}
+            {settingsPage === "notifications" && <NotificationCenter key={user+workspace} settings {...notificationProps}/>}
             {settingsPage === "features" && <CloudLoyalty key={records.find(r=>r.id==="loyalty-rules")?.revision} records={records} owner={role==="owner"} send={send}/>}
             {settingsPage === "features" && <Features entry={features} owner={role==="owner"} send={send}/>}
             {settingsPage === "personal" && (
@@ -399,7 +398,7 @@ export default function CloudDirectory({
               </div>
             )}
             {settingsPage === "backup" && (backup ?? <p>O backup está disponível para o proprietário do estabelecimento.</p>)}
-            {settingsPage === "about" && <p>Gestão Local · Gestão para beleza e estética</p>}
+            {settingsPage === "about" && <HelpCenter pending={pending.length} sync={syncState==="synced"?"Sincronizado":syncState==="busy"?"Sincronizando":"Pendente"}/>}
           </div>
         </div>
       )}
@@ -556,6 +555,7 @@ export default function CloudDirectory({
       )}
       {directory && !offerTab && (
         <div className="directory-toolbar">
+        {kind==="client"&&<details><summary>Aniversariantes do mês</summary>{records.filter(r=>r.body?.kind==="client"&&r.body.birthday?.slice(-5,-3)===today().slice(5,7)).sort((a,b)=>a.body!.birthday!.slice(-2).localeCompare(b.body!.birthday!.slice(-2))).map(r=><p key={r.id}><Link to={"?cliente="+r.id+"#cadastro-"+r.id}>{r.body?.birthday?.slice(-2)} · {r.body?.name}</Link></p>)}{!records.some(r=>r.body?.kind==="client"&&r.body.birthday?.slice(-5,-3)===today().slice(5,7))&&<p>Nenhum aniversário cadastrado neste mês.</p>}</details>}
         <label className="directory-search">
           Buscar {kind === "client" ? "clientes" : "serviços"}
           <input
