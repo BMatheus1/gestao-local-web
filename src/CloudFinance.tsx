@@ -57,12 +57,13 @@ export default function CloudFinance({
   const [showHistory, setShowHistory] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
-  const [recordId, setRecordId] = useState<string>();
+  const [recordId, setRecordId] = useState<string>(params.get("registro")??"");
+  useEffect(()=>{if(params.get("registro"))setRecordId(params.get("registro")!)},[params]);
   const [action, choose] = useState(allowed[0]),
     [message, notify] = useState(""),
     [busy, lock] = useState(false);
   const [formVersion, resetForm] = useState(0);
-  const [appointment, setAppointment] = useState<string>();
+  const [appointment, setAppointment] = useState<string>(params.get("atendimento")??"");
   const [dropStart, setDropStart] = useState<string>();
   const [newProfessional, setNewProfessional] = useState("");
   const [newService, setNewService] = useState("");

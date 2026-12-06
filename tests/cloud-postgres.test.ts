@@ -42,6 +42,7 @@ beforeAll(async () => {
     "202612060002_purchase_returns.sql",
     "202612060003_offers.sql",
     "202612060004_loyalty.sql",
+    "202612060005_client_profile.sql",
   ])
     await db.exec(await readFile("supabase/migrations/" + file, "utf8"));
   await db.query("insert into auth.users values($1),($2)", [user, other]);

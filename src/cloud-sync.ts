@@ -24,6 +24,10 @@ export type Entity = {
     name?: string;
     displayName?: string;
     secondary?: string;
+    birthday?:string;
+    preferences?:string;
+    contactAllowed?:boolean;
+    returnDate?:string;
     phone?: string;
     email?: string;
     category?: string;

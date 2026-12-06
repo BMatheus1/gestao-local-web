@@ -1,3 +1,4 @@
+import {priceEstimate} from './price-estimate'
 import {z} from 'zod'
 import {agenda} from './database'
 import {audit} from './accounts'
@@ -20,8 +21,7 @@ export function quoteService(config:Pricing,duration:number,current:number,items
  })
  const materials=lines.reduce((s,r)=>s+r.cost,0)
  const base=materials+Math.round(config.hour*duration/60)+config.indirect
- const profit=current-base-Math.round(current*(config.fee+config.commission)/10000)
- return {lines,materials,base,suggested:Math.ceil(base*10000/(10000-basis)),profit,margin:current?profit/current:0}
+ return {lines,materials,...priceEstimate(base,config.fee,config.commission,config.margin,current)}
 }
 export async function savePricing(workspace:string,id:number,config:Pricing,revision:number){
  return agenda.transaction('rw',agenda.items,agenda.names,agenda.audit,async()=>{

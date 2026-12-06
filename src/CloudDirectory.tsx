@@ -1,3 +1,5 @@
+import CustomerProfile from "./CustomerProfile";
+import CloudCalculator from "./CloudCalculator";
 import CloudLoyalty from "./CloudLoyalty";
 import CloudOffers, {Features, ContractCard} from "./CloudOffers";
 import { History } from "lucide-react";
@@ -224,6 +226,11 @@ export default function CloudDirectory({
       notify("Informe o nome do cadastro.");
       return;
     }
+    if(kind==="client" && (field("birthMonth") || field("birthDay") || field("birthYear"))){
+      const date=(field("birthYear")||"2000")+"-"+field("birthMonth").padStart(2,"0")+"-"+field("birthDay").padStart(2,"0");
+      const d=new Date(date+"T12:00:00Z");
+      if(!Number.isFinite(d.getTime()) || d.toISOString().slice(0,10)!==date){notify("Informe um dia e mês válidos para o aniversário.");return;}
+    }
     try {
       await db.enqueue({
         collection: "names",
@@ -241,6 +248,8 @@ export default function CloudDirectory({
                 notes: field("notes"),
               }
             : {
+                birthday: field("birthMonth") && field("birthDay") ? [field("birthYear"),field("birthMonth").padStart(2,"0"),field("birthDay").padStart(2,"0")].filter(Boolean).join("-") : "",
+                preferences:field("preferences"), returnDate:field("returnDate"),contactAllowed:f.has("contactAllowed"),
                 phone: field("phone"),
                 email: field("email"),
                 origin: field("origin"),
@@ -394,6 +403,7 @@ export default function CloudDirectory({
           </div>
         </div>
       )}
+      {page==="/servicos" && <CloudCalculator records={records} apply={editable?async e=>{await db.enqueue(e);refresh(t=>t+1)}:undefined}/>}
       {page==="/servicos" && offerTabs.length>0 && <nav className="segmented" aria-label="Catálogo"><Link to="/servicos">Serviços</Link>{offerTabs.map(t=><Link key={t} aria-current={offerTab===t?"page":undefined} to={"?oferta="+t}>{t==="combo"?"Combos":"Pacotes"}</Link>)}</nav>}
       {offerTab && <CloudOffers key={offerTab} type={offerTab} records={records} send={editable?send:undefined} enabled={!!features?.body?.[offerTab]}/>}
       {editable && directory && !offerTab && (
@@ -515,6 +525,12 @@ export default function CloudDirectory({
                       defaultValue={edit?.body?.origin}
                     />
                   </label>
+                  <details><summary>Preferências e lembretes</summary>
+                    <div className="field-grid">{(["Day","Month","Year"] as const).map((part,i)=><label key={part}>{["Dia do aniversário","Mês","Ano (opcional)"][i]}<input name={"birth"+part} type="number" min={i===2?1000:1} max={[31,12,9999][i]} defaultValue={edit?.body?.birthday?.split("-").reverse()[i]}/></label>)}</div>
+                    <label>Preferências de atendimento<textarea name="preferences" maxLength={250} defaultValue={edit?.body?.preferences}/></label>
+                    <label>Retorno previsto<input type="date" name="returnDate" defaultValue={edit?.body?.returnDate}/></label>
+                    <label><input type="checkbox" name="contactAllowed" defaultChecked={edit?.body?.contactAllowed}/>Cliente aceita lembretes pelo WhatsApp</label>
+                  </details>
                   <datalist id="customer-origins">
                     {[
                       "Indicação",
@@ -581,7 +597,7 @@ export default function CloudDirectory({
             const last = days.filter((day) => day < date).at(-1);
             const balance = active.reduce((sum, entry) => sum + Math.max(0, (entry.body?.amount ?? 0) - (entry.body?.paid ?? 0)), 0);
             return (
-            <article className="directory-row" key={r.collection + r.id}>
+            <article id={"cadastro-"+r.id} className="directory-row" key={r.collection + r.id}>
               <span className="avatar" aria-hidden="true">
                 {r
                   .body!.name?.trim()
@@ -638,45 +654,11 @@ export default function CloudDirectory({
                 </>
               )}
               {kind === "client" && (
-                <details className="directory-history">
+                <details className="directory-history" open={params.get("cliente")===r.id || undefined}>
                   <summary><History size={17}/>Histórico e contato</summary>
                   <CloudLoyalty records={records} owner={role==="owner"} send={editable?send:undefined} client={r.id}/>
                   {records.filter(x=>x.collection==="sales" && x.body?.contract && x.body.client===r.id).map(x=><ContractCard row={x} records={records} key={x.id} send={editable?send:undefined}/>)}
-                  {r.body?.notes && <p>{r.body.notes}</p>}
-                  {editable && <NavLink className="secondary" to={"/agenda?novo=1&cliente=" + encodeURIComponent(r.id)}>Agendar atendimento</NavLink>}
-                  {r.body?.phone &&
-                    /^\+?55\d{10,11}$/.test(
-                      r.body.phone.replace(/[^\d+]/g, ""),
-                    ) && (
-                      <a
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        href={
-                          "https://wa.me/" + r.body.phone.replace(/\D/g, "")
-                        }
-                      >
-                        Abrir conversa no WhatsApp
-                      </a>
-                    )}
-                  {[...history]
-                    .sort((a, b) =>
-                      (b.body?.start ?? "").localeCompare(a.body?.start ?? ""),
-                    )
-                    .slice(0, 8)
-                    .map((x) => (
-                      <div className="record-row" key={x.id}>
-                        <span>
-                          {x.body?.name} · {x.body?.start?.slice(0, 10)}
-                          {x.body?.start?.slice(0, 10) === today()
-                            ? " (hoje)"
-                            : ""}
-                        </span>
-                        <span>{x.body?.status}</span>
-                      </div>
-                    ))}
-                  {!history.length && (
-                    <p className="empty-state">Nenhum atendimento vinculado.</p>
-                  )}
+                  <CustomerProfile row={r} records={records} studio={identity?.body?.name??name} editable={editable}/>
                 </details>
               )}
             </article>
