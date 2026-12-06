@@ -61,7 +61,7 @@ export function themeTokens(
     surface,
     text,
     onAccent,
-    border: mix(surface, text, 0.2),
+    border: mix(surface, text, 0.13),
     muted: readableAccent(mix(surface, text, 0.57), surface),
     hover: mix(surface, accent, 0.09),
     selection: mix(surface, accent, 0.13),

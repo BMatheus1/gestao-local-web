@@ -1,3 +1,5 @@
+import { History } from "lucide-react";
+import { NotebookPen } from "lucide-react";
 import CategorySettings, { categoryOptions } from "./CategorySettings";
 import ModuleHeader from "./components/ModuleHeader";
 import WorkPanel from "./components/WorkPanel";
@@ -34,7 +36,7 @@ export default function CloudDirectory({
   name,
   editable,
   profile,
-  settings, backup, transfer, role, email,
+  settings, backup, transfer, role,
 }: {
   client: SupabaseClient;
   url: string;
@@ -47,7 +49,6 @@ export default function CloudDirectory({
   backup?: ReactNode;
   transfer?: ReactNode;
   role: "owner" | "editor" | "reader";
-  email?: string;
 }) {
   const page = useLocation().pathname.replace(/\/$/, "") || "/";
   const directory = page === "/clientes" || page === "/servicos",
@@ -228,7 +229,7 @@ export default function CloudDirectory({
       overview={page === "/"}
       name={identity?.body?.displayName || identity?.body?.name || name}
       logo={identity?.body?.logo}
-      profile={profile}
+      profile={(toggle) => <>{pending.length > 0 && <p role="status">{pending.length} operação(ões) ficam guardadas neste dispositivo até você voltar à conta e sincronizar.</p>}{profile(toggle)}</>}
       sync={
         <span className="sync-pill" role="status">
           {pending.length
@@ -319,10 +320,10 @@ export default function CloudDirectory({
             )}
             {settingsPage === "account" && (
               <div className="settings-actions">
-                <p>{email}</p>
                 <p>Permissão: {{ owner: "Proprietário", editor: "Editor", reader: "Leitura" }[role]}</p>
                 {settings}
-                <button type="button" className="secondary" onClick={() => document.querySelector<HTMLButtonElement>(".account-button")?.click()}>Abrir Minha conta</button>
+                {pending.length > 0 && <p>{pending.length} operação(ões) aguardando sincronização neste dispositivo.</p>}
+                {profile(null)}
               </div>
             )}
             {settingsPage === "sync" && (
@@ -473,7 +474,7 @@ export default function CloudDirectory({
                 </div>
               )}
             </div>
-            <details className="optional-fields"><summary>Observações</summary><label>Observações<textarea name="notes" maxLength={250} defaultValue={edit?.body?.notes} /></label></details>
+            <details className="optional-fields"><summary><NotebookPen size={17}/>Observações</summary><label>Observações<textarea name="notes" maxLength={250} defaultValue={edit?.body?.notes} /></label></details>
             <button>Salvar cadastro</button>
           </fieldset>
         </form>
@@ -580,7 +581,7 @@ export default function CloudDirectory({
               )}
               {kind === "client" && (
                 <details className="directory-history">
-                  <summary>Histórico e contato</summary>
+                  <summary><History size={17}/>Histórico e contato</summary>
                   {r.body?.notes && <p>{r.body.notes}</p>}
                   {editable && <NavLink className="secondary" to={"/agenda?novo=1&cliente=" + encodeURIComponent(r.id)}>Agendar atendimento</NavLink>}
                   {r.body?.phone &&

@@ -1,3 +1,4 @@
+import { FlaskConical } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import type { Entity, Command } from "./cloud-sync";
 import { quantity } from "./domain";
@@ -46,7 +47,7 @@ export default function CloudRecipe({
   }
   return (
     <details>
-      <summary>Ficha de materiais por serviço</summary>
+      <summary><FlaskConical size={17}/>Ficha de materiais por serviço</summary>
       <label>
         Serviço
         <select

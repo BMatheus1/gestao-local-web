@@ -617,9 +617,7 @@
       transform var(--overview-motion),
       background-color var(--overview-motion);
   }
-  .overview-metric:hover,
-  .overview-icon-link:hover,
-  .overview-primary:hover {
+  .overview-metric:hover {
     transform: translateY(-2px);
   }
 }

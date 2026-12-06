@@ -1,3 +1,4 @@
+import { CloudDownload } from "lucide-react";
 import { useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
@@ -63,7 +64,7 @@ export default function CloudBackup({
   }
   return (
     <details>
-      <summary>Backup do estabelecimento online</summary>
+      <summary><CloudDownload size={17}/>Backup do estabelecimento online</summary>
       <p>
         Conclua a sincronização nos dispositivos para incluir as operações
         pendentes. Guarde a chave separadamente.

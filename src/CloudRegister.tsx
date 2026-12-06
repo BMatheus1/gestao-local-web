@@ -1,3 +1,4 @@
+import { ListChecks } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import type { CloudCache, Entity } from "./cloud-sync";
 import { money, cents, today } from "./domain";
@@ -46,9 +47,9 @@ export default function CloudRegister({
   }
   return (
     <details>
-      <summary>Fornecedores, planejamento e metas</summary>
+      <summary><ListChecks size={17}/>Fornecedores, planejamento e metas</summary>
       {records
-        .filter((r) => r.collection === "register" && r.body)
+        .filter((r) => r.collection === "register" && r.body?.kind && Object.hasOwn(types, r.body.kind))
         .map((r) => (
           <p key={r.id}>
             {types[r.body!.kind as keyof typeof types]} · {r.body!.description}{" "}

@@ -37,6 +37,7 @@ beforeAll(async () => {
     "202612050002_identity_and_directory.sql",
     "202612050003_catalog_operations.sql",
     "202612050004_team_and_sale_cancellation.sql",
+    "202612050005_booking_record.sql",
   ])
     await db.exec(await readFile("supabase/migrations/" + file, "utf8"));
   await db.query("insert into auth.users values($1),($2)", [user, other]);
@@ -289,11 +290,12 @@ it("concilia duas filas de dispositivos com o banco após reconectar", async () 
   const signal = new AbortController().signal;
   function transport(connected: boolean) {
     return {
-      rpc: (_fn: string, a: { w: string; op: string; cmd: object }) => ({
+      rpc: (fn: string, a: { w: string; op: string; cmd: object }) => ({
         abortSignal: async () => {
           if (!connected) throw Error("Offline");
           try {
-            await db.query("select gl_finance($1,$2,$3)", [
+            const sql = fn === "gl_booking_record" ? "select gl_booking_record($1,$2,$3)" : "select gl_finance($1,$2,$3)";
+            await db.query(sql, [
               a.w,
               a.op,
               JSON.stringify(a.cmd),
@@ -377,6 +379,17 @@ it("concilia duas filas de dispositivos com o banco após reconectar", async () 
     amount: 15000,
     paid: 15000,
   });
+  // A separate mistaken appointment starts on one device and is removed on the other.
+  const mistaken = crypto.randomUUID();
+  await web.enqueueCommand({action: "booking", target: mistaken, name: "Duplicado", amount: 100});
+  await sync(web);
+  await sync(mobile);
+  const wrong = await mobile.records.get(["bookings", mistaken]);
+  await mobile.enqueueCommand({action: "bookingDelete", target: mistaken, expected: wrong!.revision});
+  await expect(sync(mobile, false)).rejects.toThrow("Offline");
+  await sync(mobile);
+  await sync(web);
+  expect((await web.records.get(["bookings", mistaken]))?.body).toBeNull();
   const product = crypto.randomUUID();
   await web.enqueueCommand({
     action: "item",
@@ -768,4 +781,42 @@ it("cancela venda com devolução anterior e estorna apenas o saldo pago", async
   expect(entries.rows).toEqual([{ amount: 2300 }, { amount: -700 }, { amount: -1600 }]);
   const restocks = await db.query("select body from gl_record where workspace=$1 and collection='moves' and id like $2", [w, operation + ":%"]);
   expect(restocks.rows).toHaveLength(2);
+});
+
+it("desmarca com sinal, libera a vaga e protege o histórico mesmo após estorno", async () => {
+  await login("authenticated", user);
+  const book = async () => {
+    const target = crypto.randomUUID();
+    const expected = await finance({ action: "booking", target, name: "Teste de agenda", amount: 15000 });
+    const { rows } = await db.query<{revision:number}>("select gl_reschedule($1,$2,$3)", [w, crypto.randomUUID(), JSON.stringify({
+      action:"reschedule", target, expected, start:"2038-03-09T09:00", duration:60
+    })]);
+    expect(rows).toHaveLength(1);
+    const row = await db.query<{revision:number}>("select revision from gl_record where workspace=$1 and collection='bookings' and id=$2",[w,target]);
+    return {target, expected:row.rows[0].revision, collection:"bookings"};
+  };
+  const first = await book();
+  const paid = await finance({...first, action:"payment", amount:5000});
+  const cancelled = await finance({...first, expected:paid, action:"status", status:"Cancelado"});
+  const next = await book();
+  const change = async (cmd: object, op = crypto.randomUUID()) =>
+    (await db.query<{rev:number}>("select gl_booking_record($1,$2,$3) rev",[w,op,JSON.stringify(cmd)])).rows[0].rev;
+  await expect(change({...first, expected:cancelled, action:"bookingDelete"})).rejects.toThrow("protegido");
+  const refunded = await finance({...first, expected:cancelled, action:"payment", amount:-5000});
+  await expect(change({...first, expected:refunded, action:"bookingDelete"})).rejects.toThrow("protegido");
+  const revision = await change({...next, action:"bookingEdit", name:"Nome corrigido", notes:"Observação"});
+  const snapshot = (await db.query<{snap:object}>("select gl_backup($1) snap",[w])).rows[0].snap;
+  const remove = {...next, expected:revision, action:"bookingDelete"};
+  await login("authenticated", other);
+  await expect(change(remove)).rejects.toThrow("Acesso");
+  await login("authenticated", user);
+  await expect(change({...remove,expected:next.expected})).rejects.toThrow("Conflito");
+  const op = crypto.randomUUID();
+  const deleted = await change(remove, op);
+  expect(await change(remove, op)).toBe(deleted);
+  await expect(finance({...next, action:"payment", expected:deleted, amount:100})).rejects.toThrow("excluído");
+  const entries = await db.query("select body->>'amount' amount from gl_record where workspace=$1 and collection='entries' and body->>'origin'=$2 order by revision",[w,first.target]);
+  expect(entries.rows).toEqual([{amount:"5000"},{amount:"-5000"}]);
+  await db.query("select gl_restore($1,(select revision from gl_workspace where id=$1),$2)",[w, JSON.stringify(snapshot)]);
+  expect((await db.query("select body->>\'name\' as name from gl_record where workspace=$1 and collection=\'bookings\' and id=$2",[w,next.target])).rows[0]).toEqual({name:"Nome corrigido"});
 });

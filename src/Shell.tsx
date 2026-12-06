@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import BrandMark from "./components/BrandMark";
 import { Link, NavLink, useLocation } from "react-router-dom";
 import {
   LayoutDashboard,
@@ -11,7 +12,6 @@ import {
   Settings,
   PanelLeftClose,
   PanelLeftOpen,
-  Layers3,
   Ellipsis,
   X,
   UserRound,
@@ -101,8 +101,19 @@ export default function Shell({
       </a>
       <aside className="desktop-nav">
         <div className="shell-brand">
-          <span className="brand-mark"><Layers3 size={21} /></span>
-          <div><strong>Gestão Local</strong><small>Beleza e estética</small></div>
+          {logo ? <img className="shell-logo" src={logo} alt=""/> : <span className="brand-mark"><BrandMark size={21}/></span>}
+          <div><strong title={name}>{name}</strong><small>Gestão Local</small></div>
+        <button
+          type="button"
+          className="nav-toggle"
+          aria-controls="menu-principal"
+          aria-expanded={open}
+          aria-label={menuToggleLabel}
+          title={menuToggleLabel}
+          onClick={toggleMenu}
+        >
+          <MenuToggleIcon size={17} aria-hidden="true" />
+        </button>
         </div>
         <nav id="menu-principal" aria-label="Navegação principal">
           {["", "Atendimento", "Operações", "Administração"].map((group) => (
@@ -130,17 +141,7 @@ export default function Shell({
             </div>
           ))}
         </nav>
-        <button
-          type="button"
-          className="nav-toggle"
-          aria-controls="menu-principal"
-          aria-expanded={open}
-          aria-label={menuToggleLabel}
-          title={menuToggleLabel}
-          onClick={toggleMenu}
-        >
-          <MenuToggleIcon size={17} aria-hidden="true" />
-        </button>
+
         {profile && (
           <button type="button" className="sidebar-profile" aria-label="Abrir perfil do estabelecimento" title={name} onClick={() => account.current?.showModal()}>
             {logo ? <img src={logo} alt="" /> : <span className="brand-mark"><UserRound size={17} /></span>}
@@ -156,7 +157,7 @@ export default function Shell({
               <img alt="" src={logo} />
             ) : (
               <span className="brand-mark">
-                <Layers3 size={20} />
+                <BrandMark size={20} />
               </span>
             )}
             <strong>{name}</strong>
@@ -250,7 +251,7 @@ export default function Shell({
         {profile && <div className="more-account">{profile(null)}</div>}
       </dialog>
       {profile && (
-        <dialog ref={account} className="sheet" aria-labelledby="account-title">
+        <dialog ref={account} className="sheet account-sheet" aria-labelledby="account-title">
           <div className="sheet-title">
             <h2 id="account-title">Minha conta</h2>
             <button

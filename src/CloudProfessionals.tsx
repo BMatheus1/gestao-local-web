@@ -1,3 +1,4 @@
+import { UsersRound } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { ConfirmAction } from "./components/ConfirmAction";
 import type { Command, Entity } from "./cloud-sync";
@@ -55,7 +56,7 @@ export default function CloudProfessionals({
   }
   return (
     <details className="operation-panel">
-      <summary>Gerenciar profissionais</summary>
+      <summary><UsersRound size={17}/>Gerenciar profissionais</summary>
       <form key={editing?.id ?? "new"} onSubmit={submit}>
         <label>
           Nome do profissional
@@ -81,6 +82,7 @@ export default function CloudProfessionals({
             </div>
           </article>
         ))}
+        {records.filter(r => r.body?.state === "archived").map(r => <div className="record-row" key={r.id}><span>{r.body?.name} · Arquivado</span><button type="button" className="secondary" onClick={() => save(r.body?.name ?? "", r).catch(error => setError(String(error)))}>Reativar profissional</button></div>)}
       </div>
     </details>
   );

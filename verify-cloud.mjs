@@ -55,6 +55,7 @@ try {
   let active = 0,
     noAccess = false;
   const rows = [[], []];
+  const receipts = new Map();
   const heights = { 320: 568, 360: 800, 390: 844, 430: 932, 768: 900, 1024: 768, 1366: 768, 1440: 900, 1920: 1080 };
   const date = new Date().toLocaleDateString("en-CA");
   const data = [
@@ -245,13 +246,18 @@ try {
               },
             ],
       });
-    if (url.pathname.endsWith("/rpc/gl_finance")) {
-      const { w, cmd } = route.request().postDataJSON();
+    if (url.pathname.endsWith("/rpc/gl_finance") || url.pathname.endsWith("/rpc/gl_booking_record")) {
+      const { w, cmd, op } = route.request().postDataJSON();
       if (w !== workspaces[active] || active !== 1)
         return route.fulfill({ status: 403, json: { code: "42501" } });
+      if (receipts.has(w + op)) return route.fulfill({json: receipts.get(w + op)});
       const revision = rows[active].length + 1;
       if (cmd.action === "register" && cmd.kind === "professional") {
         rows[active].push({ collection: "register", id: cmd.target, revision, body: cmd });
+      } else if (cmd.action === "status" || cmd.action === "bookingDelete") {
+        const booking = rows[active].filter(r => r.collection === "bookings" && r.id === cmd.target).at(-1);
+        if (!booking || booking.revision !== cmd.expected) return route.fulfill({status:409,json:{code:"40001",message:"Conflito de revisão"}});
+        rows[active].push({...booking, revision, body: cmd.action === "bookingDelete" ? null : {...booking.body, status: cmd.status}});
       } else if (cmd.action === "saleCancel") {
         const sale = rows[active].find((r) => r.collection === "sales" && r.id === cmd.target);
         if (!sale || sale.revision !== cmd.expected) throw Error("Venda inválida");
@@ -259,6 +265,7 @@ try {
       } else {
         return route.fulfill({ status: 400, json: { message: "Operação de teste ausente" } });
       }
+      receipts.set(w + op, revision);
       return route.fulfill({ json: revision });
     }
     if (url.pathname.endsWith("/rpc/gl_reschedule")) {
@@ -340,6 +347,16 @@ try {
       fullPage: true,
       animations: "disabled",
     });
+  for (const [width,height] of Object.entries(heights)) {
+    await page.setViewportSize({width:Number(width),height});
+    const bad = await page.locator(".auth-card button").evaluateAll(buttons => buttons.some(button => {
+      const box=button.getBoundingClientRect(), parent=button.closest("fieldset").getBoundingClientRect();
+      return box.left < parent.left-1 || box.right > parent.right+1 || button.scrollWidth > button.clientWidth+1;
+    }));
+    if (bad) throw Error("Contorno ou conteúdo fora do formulário de login a "+width+" px");
+    if (shots && width === "390") await page.screenshot({path:join(shots,"login-mobile.png")});
+  }
+  await page.setViewportSize({width:1280,height:844});
   await page.getByRole("button", { name: "Entrar com senha" }).click();
   await expect(page.getByText("Informe um e-mail válido.")).toBeVisible();
   await page.getByLabel("E-mail").fill("a@example.test");
@@ -353,10 +370,11 @@ try {
     page.getByText("Sua conta precisa de uma associação autorizada."),
   ).toBeVisible();
   await expect(page.getByRole("navigation")).toHaveCount(0);
-  await page.getByText("Sair ou trocar de conta").click();
+  await page.getByText("Sair da conta").click();
   noAccess = false;
   await page.goto(base);
   for (const [i, email] of ["a@example.test", "b@example.test"].entries()) {
+    await page.goto(base);
     await page.getByLabel("E-mail").fill(email);
     await page.getByLabel("Senha", { exact: true }).fill("senha-ficticia");
     await page.getByRole("button", { name: "Entrar com senha" }).click();
@@ -432,7 +450,8 @@ try {
       if (shots) await page.screenshot({ path: join(shots, "menu-recolhido.png"), animations: "disabled" });
       await page.getByRole("button", { name: "Abrir menu da conta" }).click();
       const account = page.getByRole("dialog", { name: "Minha conta" });
-      await expect(account.getByText("Sair ou trocar de conta")).toBeVisible();
+      if (shots) await account.screenshot({path: join(shots,"perfil-sair.png")});
+      await expect(account.getByText("Sair da conta")).toBeVisible();
       await account.getByRole("button", { name: "Abrir menu", exact: true }).click();
       await expect(account).not.toBeVisible();
       await expect(sidebarToggle).toHaveAccessibleName("Recolher menu");
@@ -645,7 +664,8 @@ try {
       await expect(page.getByText("Atendimento personalizado", { exact: true })).toHaveCount(0);
       await page.getByRole("link", { name: "Agenda", exact: true }).click();
       await expect(page.locator(".calendar")).toBeVisible();
-      await page.locator(".calendar-event").first().click();
+      const sample = process.env.GL_EXPANSION_REVIEW ? page.locator(".calendar-event").filter({hasText:"Marina de teste"}) : page.locator(".calendar-event");
+      await sample.first().click();
       await expect(
         page.getByRole("dialog", { name: "Detalhes do atendimento" }),
       ).toBeVisible();
@@ -691,7 +711,7 @@ try {
           path: join(shots, "agenda-semanal-desktop.png"),
           animations: "disabled",
         });
-      await page.locator(".calendar-event").first().click();
+      await page.locator(".calendar-event").filter({hasText:"Marina de teste"}).first().click();
       const appointment = page.getByRole("dialog", {
         name: "Detalhes do atendimento",
       });
@@ -725,6 +745,17 @@ try {
       const destination = page.locator(".calendar-cell").filter({ has: page.getByRole("button", { name: dateLabel, exact: true }) });
       await expect(destination.locator(".calendar-event").filter({ hasText: "Ana de teste" })).toHaveCount(1);
       if (shots) await page.screenshot({ path: join(shots, "agenda-profissionais.png"), animations: "disabled" });
+      await destination.locator(".calendar-event").filter({hasText:"Ana de teste"}).click();
+      await appointment.evaluate(panel => { panel.scrollTop = 0; });
+      if (shots) await appointment.screenshot({path: join(shots, "atendimento-detalhes.png")});
+      await appointment.getByRole("button",{name:"Desmarcar atendimento"}).click();
+      const confirmCancel = page.getByRole("dialog",{name:"Desmarcar atendimento",exact:true});
+      if (shots) await confirmCancel.screenshot({path: join(shots, "confirmar-desmarcacao.png")});
+      await confirmCancel.getByRole("button",{name:"Confirmar desmarcação"}).click();
+      await expect(appointment.locator(".badge-line")).toContainText("Cancelado");
+      await appointment.getByRole("button",{name:"Excluir registro incorreto"}).click();
+      await page.getByRole("button",{name:"Excluir registro",exact:true}).click();
+      await expect(destination.locator(".calendar-event").filter({hasText:"Ana de teste"})).toHaveCount(0);
       await page.goto(base + "/financeiro");
       await page.getByRole("button", { name: "Saldo acumulado", exact: true }).click();
       await expect(page.getByRole("img", { name: "Gráfico do saldo acumulado" })).toBeVisible();
@@ -764,6 +795,15 @@ try {
         await expect(
           page.getByRole("heading", { name: title, exact: true }),
         ).toBeVisible();
+        if (path === "estoque") {
+          const history = page.locator("details").filter({has: page.locator("summary").filter({hasText:"Histórico de movimentações"})}).last();
+          await history.locator("summary").click();
+          await expect(history).toHaveAttribute("open", "");
+          if (shots) await history.screenshot({path:join(shots,"estoque-historico-aberto.png")});
+          await history.locator("summary").press("Enter");
+          await expect(history).not.toHaveAttribute("open", "");
+          if (shots) await history.screenshot({path:join(shots,"estoque-historico-fechado.png")});
+        }
         for (const width of [320, 360, 390, 430, 768, 1024, 1366, 1440, 1920]) {
           await page.setViewportSize({ width, height: heights[width] ?? 900 });
           if (
@@ -772,6 +812,20 @@ try {
             )
           )
             throw Error(title + " excedeu " + width + " px");
+          const clipped = await page.locator("main button:visible").evaluateAll(buttons => buttons.filter(b =>
+            !b.closest(".calendar") && (b.scrollWidth > b.clientWidth + 2 || b.scrollHeight > b.clientHeight + 2)
+          ).map(b => b.getAttribute("aria-label") || b.innerText));
+          if (clipped.length) throw Error(title + " a " + width + " px: conteúdo cortado em " + clipped.join(", "));
+          if (path === "estoque" && width === 390) {
+            await page.getByRole("button",{name:"Filtros",exact:true}).click();
+            const filters = page.getByRole("dialog",{name:"Filtrar produtos"});
+            await filters.getByLabel("Situação").selectOption("Sem estoque");
+            await filters.getByRole("button",{name:"Ver produtos"}).click();
+            await expect(page.locator(".inventory-card")).toHaveCount(1);
+            await page.getByRole("button",{name:/Filtros/}).click();
+            await filters.getByLabel("Situação").selectOption("");
+            await filters.getByRole("button",{name:"Ver produtos"}).click();
+          }
           if (shots && [390, 1366].includes(width))
             await page.screenshot({
               path: join(
@@ -812,8 +866,11 @@ try {
     await page.getByRole("button", { name: "Abrir menu da conta" }).click();
     if (await page.evaluate(() => innerWidth < 768))
       await expect(page.locator(".account-nav-toggle")).toBeHidden();
-    await page.getByRole("dialog", { name: "Minha conta" }).getByText("Sair ou trocar de conta").click();
+    await page.getByRole("dialog", { name: "Minha conta" }).getByText("Sair da conta").click();
     await expect(page.getByRole("heading", { name: "Entrar" })).toBeVisible();
+    await page.goto(base + "/agenda");
+    await expect(page.getByRole("heading", {name:"Entrar",exact:true})).toBeVisible();
+    await expect(page.locator(".desktop-nav")).toHaveCount(0);
     await expect(page.getByRole("heading", { name: "Loja " + i })).toHaveCount(
       0,
     );

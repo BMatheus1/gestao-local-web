@@ -37,7 +37,7 @@ export default function CloudCalendar({
   const filtered = bookings.filter(
     (r) =>
       (!service || r.body?.service === service) &&
-      (!status || r.body?.status === status) &&
+      (status ? r.body?.status === status : r.body?.status !== "Cancelado") &&
       (!professional || (r.body?.professional ?? "-") === professional),
   );
   const appointments = filtered.map(({ body: b, id: calendarId }, id) => ({
@@ -105,7 +105,7 @@ export default function CloudCalendar({
         <label>
           Status
           <select value={status} onChange={(e) => filterStatus(e.target.value)}>
-            <option value="">Todos os status</option>
+            <option value="">Agenda ativa e concluída</option>
             {Array.from(
               new Set(bookings.map((r) => r.body?.status).filter(Boolean)),
             ).map((value) => (

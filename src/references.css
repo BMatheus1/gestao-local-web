@@ -8,8 +8,8 @@
 .app-shell .overview-intro h1,
 .app-shell .module-header h1 {
   font-family: inherit;
-  font-size: clamp(1.6rem, 2.15vw, 2.18rem);
-  font-weight: 740;
+  font-size: clamp(1.625rem, 2.15vw, 1.875rem);
+  font-weight: 600;
   letter-spacing: -0.035em;
 }
 .app-shell .module-header nav { display: none; }
@@ -31,8 +31,8 @@
 .app-shell .desktop-nav .nav-group a span { white-space: nowrap; }
 .app-shell .desktop-nav svg { flex-shrink: 0; }
 .app-shell .desktop-nav .nav-group a.active {
-  background: var(--accent);
-  color: var(--theme-onAccent);
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 .app-shell .desktop-nav .nav-group .active::before { content: none; }
 .app-shell .desktop-nav .sidebar-profile {
@@ -64,7 +64,7 @@
     padding: .8rem;
   }
   .app-shell .desktop-nav .sidebar-profile { margin-top: auto; }
-  .app-shell .desktop-nav .nav-toggle { margin-bottom: .4rem; }
+  .app-shell .desktop-nav .shell-brand .nav-toggle { margin: 0 0 0 auto; }
   .app-shell.collapsed .shell-brand > div,
   .app-shell.collapsed .sidebar-profile-name,
   .app-shell.collapsed .sidebar-profile > svg { display: none; }
@@ -260,3 +260,108 @@
 .calendar-month .calendar-event strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .calendar-month .calendar-event small { display: none; }
 .app-shell .calendar-event[data-status="Concluído"] { border-left-color: var(--overview-out); }
+
+.app-shell .lucide, .auth-page .lucide { stroke-width: 1.65; flex-shrink: 0; }
+.app-shell :is(.nav-group a,.nav-group p,.settings-nav strong,.overview-card h2,.sheet-title h2) { font-weight: 550; }
+.app-shell .shell-brand strong { display: block; overflow: hidden; text-overflow: ellipsis; font-size: .94rem; color: var(--ink); }
+.shell-logo { width: 32px; height: 32px; flex: none; object-fit: contain; border-radius: 8px; }
+.app-shell .desktop-nav .shell-brand { flex: none; min-width: 0; gap: .55rem; }
+.app-shell .desktop-nav .shell-brand .nav-toggle { border-radius: 50%; width: 32px; height: 32px; min-height: 32px; background: var(--theme-highlight); }
+@media (min-width: 768px) {
+  .workspace.app-shell .desktop-nav { overflow: visible; }
+  .app-shell .desktop-nav > nav { overflow-y: auto; overscroll-behavior: contain; min-height: 0; margin: 0 -.25rem; padding: .45rem .25rem; scrollbar-width: thin; }
+  .app-shell.collapsed .desktop-nav .shell-brand { flex-direction: column; }
+  .app-shell.collapsed .desktop-nav .shell-brand .nav-toggle { margin-inline: auto; }
+  .app-shell .desktop-nav .sidebar-profile { flex: none; border-color: transparent; border-top-color: var(--line); border-radius: 0; padding-block: .65rem .25rem; }
+}
+.account-identity { display: grid; gap: .1rem; min-width: 0; overflow-wrap: anywhere; }
+.account-identity small { color: var(--muted); }
+.app-shell .account { flex-wrap: wrap; }
+.app-shell .sheet .account-actions > button:first-child, .app-shell .settings-actions .account-actions button {
+  display: inline-flex; align-items: center; justify-content: center; gap: .45rem;
+  background: var(--theme-highlight); color: var(--accent); border: 1px solid var(--line);
+}
+.auth-card .auth-secondary { display: flex; gap: .7rem; align-items: center; justify-content: center; color: var(--text); }
+.auth-card .auth-brand { font-size: .9rem; font-weight: 550; }
+.auth-card .auth-link { text-decoration-thickness: 1px; text-underline-offset: .22em; }
+.auth-page { font-family: "Segoe UI", system-ui, sans-serif; }
+.auth-card [role="status"]:empty { margin: 0; }
+.auth-page .auth-intro p { font-size: clamp(2.3rem,4vw,3.8rem); line-height: 1.08; }
+.auth-card button, .app-shell .btn, .app-shell .operation-toolbar button { padding: .62rem .9rem; }
+.auth-card .pass-field button { padding: 0; }
+.app-shell .btn.icon-button { padding: .45rem; }
+.app-shell .btn > svg { flex: none; }
+.app-shell .btn[aria-busy="true"]::after { content: "…"; }
+.app-shell .booking-actions { display: flex; align-items: center; gap: .45rem; flex-wrap: wrap; margin: .75rem 0; }
+.booking-actions > button { display: inline-flex; align-items: center; gap: .4rem; }
+.app-shell .appointment-sheet .finance-record { padding: 0; border: 0; box-shadow: none; }
+.app-shell .appointment-sheet .finance-record > details,
+.app-shell .appointment-sheet .finance-record > form { padding: .4rem 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; }
+.app-shell details > summary { list-style: none; display: flex; gap: .55rem; align-items: center; min-height: 40px; padding: .4rem .15rem; font-size: .89rem; font-weight: 550; }
+.app-shell details > summary::-webkit-details-marker { display: none; }
+.app-shell details > summary > .lucide:first-child { color: var(--accent); }
+.app-shell details:not(.overview-preferences,.sidebar-subnav) > summary:not(:has(> .lucide-chevron-right))::after {
+  content: ""; width: .45rem; height: .45rem; flex: none; margin-left: auto; margin-right: .32rem;
+  color: var(--muted); border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg);
+  transition: transform var(--ease);
+}
+.app-shell details[open]:not(.overview-preferences,.sidebar-subnav) > summary:not(:has(> .lucide-chevron-right))::after { transform: rotate(225deg); }
+.app-shell summary small { display: block; color: var(--muted); font-size: .75rem; font-weight: 400; margin-top: .12rem; }
+.app-shell summary:hover { color: var(--accent); }
+.app-shell .stock-workspace { background: transparent; padding: 0; border: 0; box-shadow: none; }
+.stock-metrics { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: .7rem; }
+.stock-metrics > div { display: grid; grid-template-columns: auto 1fr; gap: .3rem .6rem; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: .9rem 1rem; }
+.stock-metrics svg { color: var(--accent); }
+.stock-metrics span { color: var(--muted); font-size: .81rem; }
+.stock-metrics strong { grid-column: 1/-1; font-size: clamp(1.25rem,2vw,1.65rem); font-weight: 600; font-variant-numeric: tabular-nums; }
+.stock-filters, .stock-desktop-filters { display: flex; align-items: end; gap: .65rem; }
+.stock-filters { margin: 1.15rem 0 .85rem; }
+.stock-search { position: relative; flex: 1; }
+.stock-search svg { position: absolute; left: .75rem; top: 50%; transform: translateY(-50%); color: var(--muted); }
+.app-shell .stock-search input[type="search"] { width: 100%; padding-left: 2.3rem; }
+.app-shell .stock-mobile-filter { display: none; }
+.stock-heading, .stock-product-head { display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
+.stock-heading { justify-content: start; margin: 1.35rem 0 .65rem; }
+.stock-heading span,.history-count { font-size: .75rem; font-weight: 500; border-radius: 99px; padding: .12rem .47rem; background: var(--theme-highlight); color: var(--accent); }
+.stock-product-head { flex: 1; min-width: 0; }
+.stock-product-head > div:last-child { text-align: right; }
+.stock-product-head p,.stock-empty p { font-size: .79rem; color: var(--muted); margin: .15rem 0; }
+.app-shell .stock-workspace .inventory-card { display: flex; align-items: center; gap: 1.2rem; flex-wrap: wrap; margin: 0; padding: .8rem 1rem; border-radius: 0; border-width: 0 0 1px; }
+.stock-status { font-size: .76rem; }
+.stock-status[data-low="true"] { color: var(--accent); }
+.app-shell .inventory-actions { margin: 0; align-items: center; }
+.app-shell .inventory-actions details { border: 0; margin: 0; padding: 0; }
+.inventory-card:has(details[open]) .inventory-actions { width: 100%; }
+.app-shell .stock-workspace > details { margin-top: 1rem; padding: .45rem .85rem; }
+.stock-empty { text-align: center; padding: 1rem; background: var(--surface); border-radius: 12px; }
+.stock-empty svg { margin: 0 auto .5rem; color: var(--accent); }
+.stock-empty button { margin-top: .6rem; }
+@media (max-width: 767px) {
+  .stock-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); gap: .45rem; }
+  .stock-metrics > div { padding: .65rem; }
+  .stock-desktop-filters { display: none; }
+  .app-shell .stock-mobile-filter { display: inline-flex; gap: .35rem; align-items: center; }
+  .app-shell .stock-workspace .inventory-card { gap: .35rem .8rem; padding: .65rem; }
+  .stock-product-head { flex-basis: 100%; }
+  .stock-status { margin-right: auto; }
+  .app-shell .stock-workspace details > summary { min-height: 44px; }
+  .auth-page { padding: max(1rem,env(safe-area-inset-top)) 1rem max(1rem,env(safe-area-inset-bottom)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-shell *, .auth-page * { transition-duration: 0s !important; animation-duration: 0s !important; }
+}
+
+.app-shell .account-sheet { width: min(92vw, 22rem); }
+.app-shell .account-sheet .account { display: grid; gap: .8rem; margin: 1rem 0; }
+.account-sheet .account-identity { gap: .22rem; }
+.account-sheet > a { display: block; padding: .7rem 0 0; border-top: 1px solid var(--line); font-size: .85rem; color: var(--accent); }
+.app-shell .appointment-sheet .module-facts { gap: 0 1rem; margin: .5rem 0; }
+.app-shell .appointment-sheet .module-facts > div { padding: .45rem 0; background: transparent; border-radius: 0; border-bottom: 1px solid var(--line); }
+.app-shell .appointment-sheet .module-facts dd { font-weight: 500; font-size: .9rem; }
+.app-shell .booking-maintenance:not(:empty) { border-top: 1px solid var(--line); padding-top: .7rem; }
+.app-shell .booking-maintenance .btn { background: transparent; }
+.app-shell .work-panel .sheet-title { top: 0; margin-top: -.3rem; }
+@media (prefers-reduced-motion: no-preference) {
+  .app-shell details[open] > :not(summary) { animation: disclosure-in 160ms ease-out; }
+  @keyframes disclosure-in { from { opacity: .45; } to { opacity: 1; } }
+}

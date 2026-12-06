@@ -23,6 +23,8 @@ export function Button({
   variant,
   size,
   asChild = false,
+  type,
+  disabled,
   ...props
 }: ButtonHTMLAttributes<HTMLButtonElement> &
   VariantProps<typeof variants> & { asChild?: boolean }) {
@@ -30,7 +32,9 @@ export function Button({
   return (
     <Comp
       className={twMerge(clsx(variants({ variant, size }), className))}
+      {...(!asChild && { type, disabled: disabled || props["aria-busy"] === true })}
       {...props}
+      title={props.title ?? (size === "icon" ? props["aria-label"] : undefined)}
     />
   );
 }

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Trash2 } from "lucide-react";
+import { Trash2, type LucideIcon } from "lucide-react";
 import { PickerDialog } from "./ValuePicker";
 import { Button } from "./ui/button";
 
@@ -9,12 +9,14 @@ export function ConfirmAction({
   action,
   confirmLabel = "Arquivar",
   triggerLabel,
+  icon: Icon = Trash2,
 }: {
   title: string;
   description: string;
   action: () => Promise<void>;
   confirmLabel?: string;
   triggerLabel?: string;
+  icon?: LucideIcon;
 }) {
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
@@ -33,7 +35,7 @@ export function ConfirmAction({
             open();
           }}
         >
-          <Trash2 size={18} />
+          <Icon size={17} />
           {triggerLabel}
         </Button>
       )}

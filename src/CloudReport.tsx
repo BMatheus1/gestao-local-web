@@ -1,3 +1,5 @@
+import { FileDown } from "lucide-react";
+import { WalletCards } from "lucide-react";
 import OverviewCashChart, { cashDirection, offsetDate } from "./OverviewCashChart";
 import FinanceTrends from "./FinanceTrends";
 import { useState } from "react";
@@ -348,7 +350,7 @@ export default function CloudReport({
             )}
           </section>
           <details className="report-table">
-            <summary>Distribuição de recebíveis</summary>
+            <summary><WalletCards size={17}/>Distribuição de recebíveis</summary>
             <dl className="module-facts">
               <div><dt>Vencidos</dt><dd>{money(receivableTotals.overdue)}</dd></div>
               <div><dt>Vencem hoje</dt><dd>{money(receivableTotals.today)}</dd></div>
@@ -363,7 +365,7 @@ export default function CloudReport({
             )}
           </details>
           <details className="report-table">
-            <summary>Detalhes e exportação</summary>
+            <summary><FileDown size={17}/>Detalhes e exportação</summary>
             <table>
               <tbody>
                 {rows.map(([label, value]) => (

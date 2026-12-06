@@ -135,7 +135,7 @@ export async function synchronize(
           .rpc(
             pending.command.action === "reschedule"
               ? "gl_reschedule"
-              : "gl_finance",
+              : ["bookingDelete", "bookingEdit"].includes(pending.command.action) ? "gl_booking_record" : "gl_finance",
             {
               w: workspace,
               op: pending.op,

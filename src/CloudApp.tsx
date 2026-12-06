@@ -1,10 +1,19 @@
-import { Layers3, Eye, EyeOff, LogOut } from "lucide-react";
+import BrandMark from "./components/BrandMark";
+import { Eye, EyeOff, LogOut } from "lucide-react";
 import CloudBackup from "./CloudBackup";
 import InitialTransfer from "./InitialTransfer";
 import { createClient, type Session } from "@supabase/supabase-js";
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { cloudConfig } from "./cloud-config";
 import CloudDirectory from "./CloudDirectory";
+function GoogleMark() {
+  return <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
+    <path fill="#4285F4" d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11a9.4 9.4 0 0 1-4.1 6.2v5.1h6.6c3.9-3.6 6.1-8.8 6.1-15z"/>
+    <path fill="#34A853" d="M24 44c5.5 0 10.1-1.8 13.5-4.9l-6.6-5.1c-1.8 1.2-4.1 1.9-6.9 1.9-5.3 0-9.8-3.6-11.4-8.4H5.8v5.3A20.4 20.4 0 0 0 24 44z"/>
+    <path fill="#FBBC05" d="M12.6 27.5a12.1 12.1 0 0 1 0-7.3v-5.3H5.8a20 20 0 0 0 0 17.9z"/>
+    <path fill="#EA4335" d="M24 11.8c3 0 5.6 1 7.7 3l5.8-5.8A19.4 19.4 0 0 0 24 3.8 20.4 20.4 0 0 0 5.8 14.9l6.8 5.3A12.1 12.1 0 0 1 24 11.8z"/>
+  </svg>;
+}
 function readConfig() {
   try {
     return cloudConfig(
@@ -250,11 +259,14 @@ export default function CloudApp() {
     scoped && verified === token && members.find((m) => m.workspace === scope);
   const renderAccount = (menuToggle?: ReactNode) => (
     <div className="account">
-      <span>{session?.user.email}</span>
+      <div className="account-identity"><strong>{active && active.gl_workspace.name}</strong><small>{session?.user.email}</small></div>
+      {active && members.length > 1 && <button className="secondary" type="button" onClick={() => select("")}>Trocar estabelecimento</button>}
+      {busy && <small role="status">Encerrando sessão…</small>}
+      {status.startsWith("Falha ao sair") && <small role="alert">{status}</small>}
       <div className="account-actions">
         <button type="button" disabled={busy} onClick={logout}>
           <LogOut size={16} />
-          Sair ou trocar de conta
+          Sair da conta
         </button>
         {menuToggle}
       </div>
@@ -292,21 +304,20 @@ export default function CloudApp() {
         backup={active.role === "owner" ? <CloudBackup client={scoped!} workspace={scope} /> : undefined}
         transfer={active.role === "owner" ? <InitialTransfer client={scoped!} name={active.gl_workspace.name} workspace={scope} done={() => again((i) => i + 1)} /> : undefined}
         role={active.role === "owner" || active.role === "editor" ? active.role : "reader"}
-        email={session.user.email}
       />
     );
   return (
     <main className="auth-page">
       <div className="auth-intro">
         <div className="auth-brand">
-          <Layers3 /> Gestão Local
+          <BrandMark size={32}/> Gestão Local
         </div>
         <p>A gestão do seu espaço de beleza e estética.</p>
         <div className="auth-rule" />
       </div>
       <section className="auth-card">
         <div className="auth-brand">
-          <Layers3 /> Gestão Local
+          <BrandMark size={32}/> Gestão Local
         </div>
         {!client ? (
           <>
@@ -360,7 +371,7 @@ export default function CloudApp() {
                     </button>
                   </div>
                 </div>
-                <button className="auth-submit">
+                <button className="auth-submit" aria-busy={busy}>
                   {busy
                     ? "Aguarde…"
                     : recovery
@@ -370,7 +381,7 @@ export default function CloudApp() {
                 {!recovery && (
                   <>
                     <button className="auth-secondary" value="google">
-                      Entrar com Google
+                      <GoogleMark /> Entrar com Google
                     </button>
                     <button className="auth-link" value="reset">
                       Recuperar senha

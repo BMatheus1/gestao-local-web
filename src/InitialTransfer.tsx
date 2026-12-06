@@ -1,3 +1,4 @@
+import { Import } from "lucide-react";
 import { useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { openProtectedBackup } from "./protected-backup";
@@ -58,7 +59,7 @@ export default function InitialTransfer({
   }
   return (
     <details>
-      <summary>Transferência inicial do dispositivo</summary>
+      <summary><Import size={17}/>Transferência inicial do dispositivo</summary>
       <p>
         Exporte a cópia cifrada em Configurações da versão local. O destino deve
         estar vazio e usar o UUID do estabelecimento da cópia.
