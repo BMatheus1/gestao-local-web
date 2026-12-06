@@ -96,13 +96,13 @@ export function outsideHours(
     (p) => minutes(p.from) <= begin && begin + duration <= minutes(p.to),
   );
 }
-export function businessToday(hours?: Hours) {
+export function businessToday(hours?: Hours, now = new Date()) {
   return new Intl.DateTimeFormat("en-CA", {
     timeZone: hours?.zone,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
-  }).format(new Date());
+  }).format(now);
 }
 export function suggestions(hours: Hours | undefined, date: string, duration = 60) {
   const spans = hours
