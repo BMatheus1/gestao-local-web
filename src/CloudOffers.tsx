@@ -1,3 +1,5 @@
+import { businessToday,initialHours } from "./opening-hours";
+import { PaymentDate } from "./CashCorrection";
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { Layers3, Package } from "lucide-react";
@@ -174,7 +176,7 @@ export function ContractCard({
                   expected: row.revision,
                   retained: cents(String(f.get("retained"))),
                   reason: String(f.get("reason")),
-                  date: today(),
+                  date: String(f.get("date")),
                 });
                 say("Encerramento na fila de sincronização.");
               } catch (err) {
@@ -188,6 +190,8 @@ export function ContractCard({
               devolução de dinheiro.
             </p>
             <label>
+              Data do encerramento<input type="date" name="date" required min={b.date} max={businessToday(records.find(r=>r.id==="opening-hours" && r.collection==="register")?.body?.hours ?? initialHours())} defaultValue={businessToday(records.find(r=>r.id==="opening-hours" && r.collection==="register")?.body?.hours ?? initialHours())}/>
+            </label><label>
               Valor final devido
               <input required inputMode="decimal" name="retained" />
             </label>
@@ -274,7 +278,7 @@ export default function CloudOffers({
           expected: buy.revision,
           client: v("client"),
           date: v("date"),
-          paid: cents(v("paid")),
+          paid: cents(v("paid")),paymentDate:v("paymentDate"),
           discount: cents(v("extra")),
           installments: Number(v("parts")),
           notes: v("notes"),
@@ -484,6 +488,7 @@ export default function CloudOffers({
               Sinal recebido
               <input name="paid" defaultValue="0" inputMode="decimal" />
             </label>
+            <PaymentDate day={businessToday(records.find(r=>r.collection==="register"&&r.id==="opening-hours")?.body?.hours ?? initialHours())}/>
             <label>
               Parcelas mensais
               <input

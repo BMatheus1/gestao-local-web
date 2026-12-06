@@ -418,7 +418,7 @@ try {
   await page.getByText("Sair da conta").click();
   noAccess = false;
   await page.goto(base);
-  if(commercialClient){await (await import("./verify-commercial.mjs")).reviewCommercial(page,base,shots,commercialClient);} else if (process.env.GL_ACCESS_REVIEW) {
+  if(commercialClient && process.env.GL_CASH_REVIEW){await (await import("./verify-financial.mjs")).reviewFinance(page,base,shots,rows[1][0].id);} else if(commercialClient){await (await import("./verify-commercial.mjs")).reviewCommercial(page,base,shots,commercialClient);} else if (process.env.GL_ACCESS_REVIEW) {
     const {reviewAccess}=await import("./verify-access-hours.mjs");
     await reviewAccess({page,ctx,base,shots,build,rows:rows[1],workspace:workspaces[1],user:ids[1]});
   } else for (const [i, email] of ["a@example.test", "b@example.test"].entries()) {
@@ -843,7 +843,7 @@ try {
         await saleForm.getByRole("button", { name: "Fechar formulário" }).click();
       }
       await page.locator(".ledger-row").filter({ hasText: "Venda de teste" }).first().click();
-      await page.getByRole("button", { name: "Cancelar venda completa" }).click();
+      await page.locator("summary").filter({hasText:"Cancelar venda completa"}).click();
       if (shots) await page.screenshot({ path: join(shots, "cancelamento-venda.png"), animations: "disabled" });
       await page.getByRole("button", { name: "Confirmar cancelamento" }).click();
       await expect(page.locator(".finance-record").getByText(/· Cancelada/).first()).toBeVisible();

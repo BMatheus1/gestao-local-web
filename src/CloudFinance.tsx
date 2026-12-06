@@ -1,4 +1,5 @@
-import { outsideHours, hoursLabel } from "./opening-hours";
+import CashCorrection, { PaymentDate, PaymentFields } from "./CashCorrection";
+import { businessToday, initialHours, outsideHours, hoursLabel } from "./opening-hours";
 import { ReceiptText } from "lucide-react";
 import { Pencil, CalendarX2, CalendarCheck2, CheckCheck, Wallet, Package, Search, SlidersHorizontal, History, Archive, Boxes, PackageX, TriangleAlert, Coins } from "lucide-react";
 import { categoryOptions, type CategoryCatalog } from "./CategorySettings";
@@ -70,7 +71,9 @@ export default function CloudFinance({
   const [newService, setNewService] = useState("");
   const [bookingClient,setBookingClient]=useState(params.get("cliente")??"");
   const [contractId,setContractId]=useState(params.get("contrato")??"");
-  const contracts=records.filter(r=>r.collection==="sales" && r.body?.contract && r.body.client===bookingClient && r.body.status==="Ativo" && (!r.body.expires || r.body.expires>=today()));
+  const calendarDay = params.has("novo") ? today() + "T09:00" : "";
+  const [newStart, setStart] = useState(calendarDay);
+  const contracts=records.filter(r=>r.collection==="sales" && r.body?.contract && r.body.client===bookingClient && r.body.status==="Ativo" && (!r.body.expires || r.body.expires>=(newStart.slice(0,10)||today())));
   const contract=contracts.find(r=>r.id===contractId);
   const sessions=contract?sessionAvailability(contract,records):[];
   const selectedDuration = contract?.body?.contract?.together ? contract.body.contract.duration : records.find(r => r.collection === "names" && r.id === newService)?.body?.duration ?? 60;
@@ -95,7 +98,6 @@ export default function CloudFinance({
   useEffect(()=>{if(params.get("atendimento"))setAppointment(params.get("atendimento")!)},[params]);
   const [accountFilter, setAccountFilter] = useState("all");
   const [category, setCategory] = useState("");
-  const [newStart, setStart] = useState(() => requestNew ? today() + "T09:00" : "");
   const [filter, setFilter] = useState("");
   useEffect(()=>{const id=params.get("produto");if(id)document.getElementById("produto-"+id)?.scrollIntoView({block:"center"})},[params,records]);
   const matches = (name?: string) =>
@@ -144,6 +146,20 @@ export default function CloudFinance({
     0,
   );
   const hours = records.find(r=>r.collection==="register" && r.id==="opening-hours")?.body?.hours;
+  const day = businessToday(hours ?? initialHours());
+  const [cashFilters, setCashFilters] = useState<Record<string,string>>({});
+  const filterCash = (key:string, value:string) => setCashFilters(previous=>({...previous,[key]:value}));
+  function cashField(entry:Entity, key:string) {
+    const b=entry.body!, source=b.source??"", linked=chargeIndex.get(source+":"+b.origin)?.body;
+    if(key==="category")return b.category||linked?.category||"";
+    if(key==="client")return linked?.clientName||records.find(r=>r.collection==="names"&&r.id===linked?.client)?.body?.name||"";
+    if(key==="method")return b.method||"";
+    if(key==="type")return (b.amount??0)*(["bills","retirada","prolabore"].includes(source)?-1:1)<0?"Saída":"Entrada";
+    return ({bookings:"Atendimento",sales:"Venda ou contrato",bills:"Conta a pagar",aporte:"Aporte",retirada:"Retirada",prolabore:"Pró-labore"} as Record<string,string>)[source]||source;
+  }
+  function correction(entry:Entity, origin?:Entity) {
+    return editable && <CashCorrection row={entry} origin={origin} linked={entry.collection==="bills"?movements.filter(m=>m.body?.source==="bills"&&m.body.origin===entry.id):undefined} day={day} send={enqueue}/>;
+  }
   async function enqueue(cmd: Command) {
     if ((cmd.action==="booking" || cmd.action==="reschedule") && typeof cmd.start==="string") {
       const start=cmd.start, duration=Number(cmd.duration);
@@ -177,8 +193,10 @@ export default function CloudFinance({
       const cmd: Command = {
         action,
         target: trade ? field("item") : crypto.randomUUID(),
-        date: today(),
+        date: action === "booking" ? field("start").slice(0,10) : field("date") || day,
       };
+      if (field("paymentDate")) cmd.paymentDate=field("paymentDate");
+      if(action==="booking") { cmd.initialPaid=field("initialPaid")?cents(field("initialPaid")):0; if(f.has("completed")) cmd.completed="yes"; }
       if (trade && !cmd.target) throw Error("Selecione um produto.");
       if (!trade && !field("name").trim() && !(action==="booking" && newService)) throw Error("Informe a descrição.");
       if (trade) {
@@ -336,12 +354,13 @@ export default function CloudFinance({
             <summary><ReceiptText size={17}/>Histórico de recebimentos</summary>
             {paymentHistory.length ? (
               <ul>
-                {paymentHistory.map(({ id, body }) => (
+                {paymentHistory.map((entry) => { const {id,body}=entry; return (
                   <li key={id}>
                     {body?.date?.slice(0, 10).split("-").reverse().join("/")} ·{" "}
                     {(body?.amount ?? 0) < 0 ? "Estorno" : "Recebimento"} · {money(body?.amount ?? 0)}
+                    {correction(entry,r)}
                   </li>
-                ))}
+                );})}
               </ul>
             ) : <p>Nenhuma movimentação registrada.</p>}
           </details>
@@ -403,14 +422,16 @@ export default function CloudFinance({
             e.preventDefault();
             const form=e.currentTarget, data=new FormData(form);
             try {
-              await enqueue({action:"purchaseReturn",target:r.id,expected:r.revision,quantity:quantity(String(data.get("quantity"))),reason:String(data.get("reason")),date:today()});
+              await enqueue({action:"purchaseReturn",target:r.id,expected:r.revision,quantity:quantity(String(data.get("quantity"))),reason:String(data.get("reason")),date:String(data.get("date"))});
               form.reset();
             } catch(err) { notify(String(err)); }
           }}>
+            <label>Data da devolução física<input type="date" name="date" defaultValue={day} max={day} required/></label>
             <label>Quantidade a devolver<input name="quantity" inputMode="decimal" required /></label>
             <label>Motivo<input name="reason" maxLength={250} required /></label>
             <button>Confirmar devolução ao fornecedor</button>
           </form></details>}
+        {r.collection==="bills" && !r.body?.item && !r.body?.stockPurchase && correction(r)}
         {editable &&
           r.collection === "bills" &&
           !r.body?.paid &&
@@ -448,7 +469,7 @@ export default function CloudFinance({
                         cents(String(f.get("amount"))) *
                         (f.get("mode") === "refund" ? -1 : 1),
                       expected: r.revision,
-                      date: today(),
+                      date: String(f.get("paymentDate")), method:String(f.get("method")??""),
                     });
                     form.reset();
                   } catch (err) {
@@ -460,23 +481,22 @@ export default function CloudFinance({
                   Valor
                   <input name="amount" inputMode="decimal" required />
                 </label>
-                <select name="mode" aria-label="Movimentação">
-                  {!cancelled && !r.body?.cancelled && <option>Pagamento</option>}
-                  <option value="refund">Estorno</option>
-                </select>
+                <PaymentFields day={day} appointment={r.body?.start?.slice(0,10)} refundOnly={cancelled || !!r.body?.cancelled}/>
                 <button>Salvar movimentação</button>
               </form></details>}
               {r.collection === "sales" && !r.body?.contract && !r.body?.cancelled && (
-                <ConfirmAction
-                  title="Cancelar venda completa"
-                  triggerLabel="Cancelar venda completa"
-                  confirmLabel="Confirmar cancelamento"
-                  description={
-                    "Confirme que os itens restantes podem voltar ao estoque. O saldo a receber será baixado." +
-                    (r.body?.paid ? ` O valor recebido de ${money(r.body.paid)} ficará como crédito. Registre o estorno depois que o dinheiro for devolvido.` : "")
-                  }
-                  action={() => enqueue({ action: "saleCredit", target: r.id, expected: r.revision, date: today() })}
-                />
+                <details><summary>Cancelar venda completa</summary>
+                  <form onSubmit={async event=>{
+                    event.preventDefault();
+                    const fields=new FormData(event.currentTarget);
+                    try { await enqueue({action:"saleCredit",target:r.id,expected:r.revision,date:String(fields.get("date"))}); }
+                    catch(err){notify(String(err));}
+                  }}>
+                    <p>Os itens restantes voltarão ao estoque. O valor recebido ficará como crédito até o registro do estorno.</p>
+                    <label>Data da devolução física<input type="date" name="date" required max={day} defaultValue={day}/></label>
+                    <button>Confirmar cancelamento</button>
+                  </form>
+                </details>
               )}
               {r.collection === "sales" && !r.body?.contract && (
                 <form
@@ -492,7 +512,7 @@ export default function CloudFinance({
                         quantity: quantity(String(fields.get("quantity"))),
                         allowance: cents(String(fields.get("allowance"))),
                         expected: r.revision,
-                        date: today(),
+                        date: String(fields.get("date")),
                       });
                       form.reset();
                     } catch (err) {
@@ -501,6 +521,8 @@ export default function CloudFinance({
                   }}
                 >
                   <label>
+                    Data da devolução física<input type="date" name="date" max={day} defaultValue={day} required/>
+                  </label><label>
                     Item devolvido
                     <select required name="item">
                       {(
@@ -803,6 +825,11 @@ export default function CloudFinance({
                       ))}
                   </select>
                 </label>
+                {!["booking","item"].includes(action) && <label>{action==="buy"?"Data da compra":action==="expense"?"Data de competência":"Data da movimentação"}<input name="date" type="date" defaultValue={day} max={action==="expense"?undefined:day} required/></label>}
+                {action==="booking" && <>
+                  <label><input type="checkbox" name="completed"/>Atendimento já realizado</label>
+                  {!contract && <><label>Valor já recebido<input inputMode="decimal" name="initialPaid" defaultValue="0"/></label><PaymentDate day={day} appointment={newStart.slice(0,10)}/></>}
+                </>}
                 {action === "sell" || action === "buy" ? (
                   <>
                     <ValuePicker
@@ -821,7 +848,7 @@ export default function CloudFinance({
                     <label>
                       {action === "buy" ? "Pago agora" : "Recebido agora"}
                       <input name="paid" defaultValue="0" required />
-                    </label>
+                    </label><PaymentDate day={day}/>
                   </>
                 ) : action === "item" || action === "expense" ? (
                   <ValuePicker
@@ -990,7 +1017,7 @@ export default function CloudFinance({
         )}
         {editable && page === "/vendas" && (
           <WorkPanel title="Nova venda" open={cartOpen} close={cartOpen ? closeOperation : () => {}}>
-          {cartOpen && <CloudCart
+          {cartOpen && <CloudCart day={day}
             items={items}
             clients={records.filter(
               (r) => r.collection === "names" && r.body?.kind === "client",
@@ -1185,12 +1212,24 @@ export default function CloudFinance({
           </h3>
         )}
         {page === "/financeiro" && financeView === "contas" && <details><summary><History size={17}/>Histórico de caixa <b className="history-count">{movements.length}</b></summary>
+          <details><summary>Filtrar movimentações</summary><div className="field-grid">
+          {(["from","to","source","category","client","method","type"] as const).map((key,i)=><label key={key}>{["De","Até","Origem","Categoria","Cliente","Forma de pagamento","Tipo"][i]}
+          {i<2?<input type="date" value={cashFilters[key]??""} onChange={e=>filterCash(key,e.target.value)}/>:<select value={cashFilters[key]??""} onChange={e=>filterCash(key,e.target.value)}><option value="">Todos</option>
+          {Array.from(new Set(movements.map(m=>cashField(m,key)).filter(Boolean))).sort().map(v=><option key={v}>{v}</option>)}</select>}</label>)}</div></details>
+          <details><summary>Histórico de correções</summary>
+            {records.filter(r=>r.collection==="audit" && ["entryEdit","entryDelete","expenseEdit","expenseDelete"].includes(r.body?.action??"")).sort((a,b)=>b.revision-a.revision).map(r=>{
+              const b=r.body!;
+              return <p key={r.id}><strong>{b.action?.endsWith("Delete")?"Exclusão":"Edição"} · {b.before?.name || chargeIndex.get(b.source+":"+b.origin)?.body?.name || b.source}</strong><br/>
+                {money(b.before?.amount??0)} em {b.before?.date?.split("-").reverse().join("/")} → {b.after?money(b.after.amount??0)+" em "+b.after.date?.split("-").reverse().join("/"):"Excluído"}
+                {b.at && " · "+new Date(b.at).toLocaleString("pt-BR")}{b.reason && " · "+b.reason}</p>;
+            })}
+          </details>
           {!movements.length && <p>Nenhuma movimentação registrada.</p>}
-          <div className="module-rows">{[...movements].sort((a,b) => (b.body?.date ?? "").localeCompare(a.body?.date ?? "") || b.revision-a.revision).filter(r => matches(r.body?.name) || matches(chargeIndex.get(r.body?.source + ":" + r.body?.origin)?.body?.name) || matches(r.body?.source)).map(r => {
+          <div className="module-rows">{movements.filter(m=>Object.entries(cashFilters).every(([k,v])=>!v || (k==="from"?(m.body?.date??"")>=v:k==="to"?(m.body?.date??"")<=v:cashField(m,k)===v))).sort((a,b) => (b.body?.date ?? "").localeCompare(a.body?.date ?? "") || b.revision-a.revision).filter(r => matches(r.body?.name) || matches(chargeIndex.get(r.body?.source + ":" + r.body?.origin)?.body?.name) || matches(r.body?.source)).map(r => {
             const charge = chargeIndex.get(r.body?.source + ":" + r.body?.origin);
             const expense = ["bills","retirada","prolabore"].includes(r.body?.source ?? "");
             const sourceLabel: Record<string,string> = { bills:"Pagamento", sales:"Venda", bookings:"Atendimento", aporte:"Aporte", retirada:"Retirada", prolabore:"Pró-labore" };
-            return <div key={r.id}><span><strong>{charge?.body?.name || sourceLabel[r.body?.source ?? ""] || "Lançamento"}</strong><small>{r.body?.date?.slice(0,10).split("-").reverse().join("/")}</small></span><b>{money((expense ? -1 : 1)*(r.body?.amount ?? 0))}</b>{charge && <button type="button" className="secondary" onClick={() => setRecordId(charge.collection + ":" + charge.id)}>Ver origem</button>}</div>;
+            return <div className="cash-history-row" key={r.id}><span><strong>{r.body?.name || charge?.body?.name || sourceLabel[r.body?.source ?? ""] || "Lançamento"}</strong><small>{[r.body?.date?.slice(0,10).split("-").reverse().join("/"),cashField(r,"type"),cashField(r,"source"),cashField(r,"category"),r.body?.method,"Confirmado"].filter(Boolean).join(" · ")}</small></span><b>{money((expense ? -1 : 1)*(r.body?.amount ?? 0))}</b>{correction(r,charge)}{charge && <button type="button" className="secondary" onClick={() => setRecordId(charge.collection + ":" + charge.id)}>Ver origem</button>}</div>;
           })}</div>
         </details>}
         {page === "/financeiro" && financeView === "contas" && (

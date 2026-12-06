@@ -22,6 +22,12 @@ export type Entity = {
   revision: number;
   body: {
     name?: string;
+    before?: {name?:string; amount?:number; date?:string};
+    after?: {name?:string; amount?:number; date?:string};
+    reason?:string;
+    at?:string;
+    action?:string;
+    method?: string;
     displayName?: string;
     secondary?: string;
     birthday?:string;
@@ -168,6 +174,7 @@ export async function synchronize(
           .rpc(
             pending.command.action === "reschedule"
               ? "gl_reschedule"
+              : ["entryEdit","entryDelete","expenseEdit","expenseDelete"].includes(pending.command.action) ? "gl_correct_finance"
               : ["redeem","pointsAdjust","loyaltyRules"].includes(pending.command.action) ? "gl_loyalty"
               : ["features","offer","contract","contractCancel"].includes(pending.command.action) ? "gl_offer"
               : pending.command.action === "purchaseReturn" ? "gl_purchase_return"

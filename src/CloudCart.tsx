@@ -1,14 +1,15 @@
+import { PaymentDate } from "./CashCorrection";
 import { ValuePicker } from "./components/ValuePicker";
 import { useState, type FormEvent } from "react";
 import type { Command, Entity } from "./cloud-sync";
 import { cents, money, quantity, today } from "./domain";
 export default function CloudCart({
-  items,
+  day, items,
   clients,
   enqueue,
   done,
 }: {
-  items: Entity[];
+  day:string; items: Entity[];
   clients: Entity[];
   enqueue: (cmd: Command) => Promise<void>;
   done: () => void;
@@ -49,7 +50,7 @@ export default function CloudCart({
         action: "cart",
         target: crypto.randomUUID(),
         lines: basket,
-        date: today(),
+        date: String(f.get("date")), paymentDate:String(f.get("paymentDate")),
         due: String(f.get("due")),
         client: String(f.get("client")),
         count: Number(f.get("count")),
@@ -69,6 +70,7 @@ export default function CloudCart({
     <>
       <form onSubmit={save}>
         <fieldset disabled={busy}>
+          <label>Data da venda<input name="date" type="date" defaultValue={day} max={day} required/></label>
           <ValuePicker
             label="Cliente"
             name="client"
@@ -122,6 +124,7 @@ export default function CloudCart({
             Recebido agora
             <input required name="paid" defaultValue="0" />
           </label>
+          <PaymentDate day={day}/>
           <label>
             Parcelas
             <input

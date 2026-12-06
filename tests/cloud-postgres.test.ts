@@ -44,6 +44,7 @@ beforeAll(async () => {
     "202612060004_loyalty.sql",
     "202612060005_client_profile.sql",
     "202612060006_personal_notifications.sql",
+    "202612060007_financial_corrections.sql",
   ])
     await db.exec(await readFile("supabase/migrations/" + file, "utf8"));
   await db.query("insert into auth.users values($1),($2)", [user, other]);
@@ -763,19 +764,19 @@ it("cancela venda com devolução anterior e estorna apenas o saldo pago", async
   const sale = crypto.randomUUID();
   await finance({
     action: "cart", target: sale, lines: [{ item: a, quantity: 3000 }, { item: b, quantity: 2000 }],
-    discount: 0, paid: 2300, due: "2036-01-05", date: "2036-01-04",
+    discount: 0, paid: 2300, due: "2020-01-05", date: "2020-01-04",
   }, sale);
   const [saleRecord] = (await db.query<{revision: number}>(
     "select revision from gl_record where workspace=$1 and collection='sales' and id=$2", [w, sale],
   )).rows;
   const order = saleRecord.revision;
   const part = await finance({
-    action: "return", target: sale, item: a, quantity: 1000, allowance: 1000, expected: order, date: "2036-01-05",
+    action: "return", target: sale, item: a, quantity: 1000, allowance: 1000, expected: order, date: "2020-01-05",
   });
   const afterRefund = await finance({
-    action: "payment", collection: "sales", target: sale, amount: -700, expected: part, date: "2036-01-05",
+    action: "payment", collection: "sales", target: sale, amount: -700, expected: part, date: "2020-01-05",
   });
-  const cancel = { action: "saleCancel", target: sale, expected: afterRefund, date: "2036-01-06" };
+  const cancel = { action: "saleCancel", target: sale, expected: afterRefund, date: "2020-01-06" };
   await expect(finance({ ...cancel, expected: order })).rejects.toThrow("Conflito");
   const operation = crypto.randomUUID();
   const revision = await finance(cancel, operation);
@@ -895,7 +896,7 @@ it("contrata quatro sessões por 220, reserva e consome duas sem novo faturament
  await rpc("gl_offer",{action:"features",target:"features",expected:0,package:true,combo:true,loyalty:true});
  const rules=await rpc("gl_loyalty",{action:"loyaltyRules",target:"loyalty-rules",expected:0,name:"Visitas",model:"visits",reward:"Cortesia",rewardType:"service",threshold:2,unit:1000,minimum:0,days:0,useLimit:0,packages:true,services:[]});
  const catalog=await rpc("gl_offer",{action:"offer",type:"package",target:offer,expected:0,name:"Quatro sessões",state:"active",discountKind:"fixed",discount:2000,lines:[{item:svc,quantity:4}]});
- await rpc("gl_offer",{action:"contract",target:sale,expected:catalog,offer,client:cid,date:"2032-03-01",paid:11000,installments:2});
+ await rpc("gl_offer",{action:"contract",target:sale,expected:catalog,offer,client:cid,date:"2032-03-01",paymentDate:"2020-01-01",paid:11000,installments:2});
  expect((await record("sales",sale)).body).toMatchObject({amount:22000,paid:11000});
  for(let i=0;i<4;i++){
    const target=crypto.randomUUID(),cmd={action:"booking",target,contractId:sale,name:"Sessão",amount:0,client:cid,service:svc,start:"2032-03-0"+(i+2)+"T09:00",duration:30,outsideConfirmed:"yes"};
@@ -907,6 +908,11 @@ it("contrata quatro sessões por 220, reserva e consome duas sem novo faturament
  await rpc("gl_loyalty",redeem,op);await rpc("gl_loyalty",redeem,op);await expect(rpc("gl_loyalty",redeem)).rejects.toThrow("insuficientes");
  expect((await record("sales",sale)).body).toMatchObject({amount:22000,paid:11000});
  expect((await db.query("select count(*)::int n from gl_record where workspace=$1 and collection='entries' and body->>'origin'=$2",[w,sale])).rows).toEqual([{n:1}]);
+ const entry=(await db.query<{id:string,revision:number}>("select id,revision from gl_record where workspace=$1 and collection='entries' and body->>'origin'=$2",[w,sale])).rows[0];
+ await correct({action:"entryEdit",target:entry.id,expected:entry.revision,collection:"sales",origin:sale,originRevision:(await record("sales",sale)).revision,date:"2020-01-01",amount:10000});
+ expect((await record("sales",sale)).body).toMatchObject({amount:22000,paid:10000});
+ expect((await db.query("select count(*)::int n from gl_record where workspace=$1 and collection='bookings' and body->>'contractId'=$2 and body->>'status'='Concluído'",[w,sale])).rows).toEqual([{n:2}]);
+
 });
 
 it("isola estado de leitura, inclusive entre duas pessoas do mesmo espaço",async()=>{
@@ -966,7 +972,7 @@ it("protege preços contratados, liberação de reserva e encerramento proporcio
  for(const [id,kind] of [[cli,"client"],[svc,"service"]])await db.query("select gl_edit($1,$2,'names',$3,0,$4)",[w,crypto.randomUUID(),id,{kind,name:kind,price:10000}]);
  const config={action:"offer",target:catalog,type:"combo",expected:0,name:"Combo",state:"active",discountKind:"percent",discount:1000,together:"true",lines:[{item:svc,quantity:2}]};
  await rpc("gl_offer",config);
- await rpc("gl_offer",{action:"contract",target:sale,offer:catalog,client:cli,expected:await revision("register",catalog),paid:9000,date:"2031-08-01"});
+ await rpc("gl_offer",{action:"contract",target:sale,offer:catalog,client:cli,expected:await revision("register",catalog),paid:9000,paymentDate:"2020-01-01",date:"2031-08-01"});
  await rpc("gl_offer",{...config,discount:5000,expected:await revision("register",catalog)});
  const book={action:"booking",target:booking,name:"Combo contratado",amount:0,contractId:sale,client:cli,service:svc,start:"2031-08-02T09:00",duration:120,outsideConfirmed:"yes"};
  await finance(book);
@@ -994,8 +1000,105 @@ it("recalcula pontos de compra elegível após devolução e restringe ajustes a
  expect((await row("register",lot)).body.points).toBe(4);
  await rpc({action:"redeem",target:cli,expected:(await row("register","loyalty-rules")).revision});
  expect((await row("register",lot)).body.spent).toBe(3);
+ const expires=(await row("register",lot)).body.expires;
+ await correct({action:"entryEdit",collection:"sales",origin:cart,target:cart,expected:(await row("entries",cart)).revision,originRevision:(await row("sales",cart)).revision,date:"2020-05-01",amount:2000});
+ expect((await row("register",lot)).body).toMatchObject({points:2,spent:3,expires});
+ await correct({action:"entryDelete",collection:"sales",origin:cart,target:cart,expected:(await row("entries",cart)).revision,originRevision:(await row("sales",cart)).revision});
+ expect((await row("register",lot)).body).toMatchObject({points:0,spent:3,expires});
  await finance({action:"saleCredit",target:cart,expected:(await row("sales",cart)).revision});expect((await row("register",lot)).body.points).toBe(0);
  await expect(rpc({action:"redeem",target:cli,expected:(await row("register","loyalty-rules")).revision})).rejects.toThrow("insuficientes");
  await login("authenticated",other);await expect(rpc({action:"pointsAdjust",target:cli,points:500,reason:"teste"})).rejects.toThrow("Acesso");
  await login("authenticated",user);await rpc({action:"pointsAdjust",target:cli,points:5,reason:"Correção autorizada"});
+});
+
+async function financialRow(collection:string,id:string) {
+  return (await db.query<{revision:number;body:import("../src/cloud-sync").Entity["body"]}>(
+    "select revision,body from gl_record where workspace=$1 and collection=$2 and id=$3",[w,collection,id])).rows[0];
+}
+const correct = (cmd:object,id=crypto.randomUUID(),space=w)=>db.query("select gl_correct_finance($1,$2,$3)",[space,id,cmd]);
+
+it("corrige o caixa entre meses, valor, exclusão, estorno e reenvio sem alterar o atendimento",async()=>{
+  await login("authenticated",user);
+  const booking=crypto.randomUUID(), creation=crypto.randomUUID();
+  const client=crypto.randomUUID(),service=crypto.randomUUID();
+  for(const [id,kind] of [[client,"client"],[service,"service"]])await db.query("select gl_edit($1,$2,'names',$3,0,$4)",[w,crypto.randomUUID(),id,{kind,name:kind}]);
+  const historical={action:"booking",client,service,target:booking,name:"Atendimento anterior",start:"2020-12-01T10:00",duration:30,
+    date:"2020-12-01",outsideConfirmed:"yes",completed:"yes",amount:15000,initialPaid:15000,paymentDate:"2020-12-02"};
+  await finance(historical,creation);await finance(historical,creation);
+  const found=await db.query<{id:string}>("select id from gl_record where workspace=$1 and collection='entries' and body->>'origin'=$2",[w,booking]);
+  expect(found.rows).toHaveLength(1);
+  const id=found.rows[0].id, row=()=>financialRow("entries",id), charge=()=>financialRow("bookings",booking);
+  expect((await row()).body?.date).toBe("2020-12-02");
+  const edit=async()=>({action:"entryEdit",target:id,expected:(await row()).revision,origin:booking,collection:"bookings",originRevision:(await charge()).revision,date:"2020-11-30",amount:15000});
+  const change=await edit(), op=crypto.randomUUID();
+  await expect(correct(change,op,foreign)).rejects.toThrow("Acesso");
+  await correct(change,op);await correct(change,op);
+  await expect(correct(change)).rejects.toThrow("alterada");
+  expect((await row()).body?.date).toBe("2020-11-30");
+  expect((await charge()).body).toMatchObject({status:"Concluído",paid:15000,amount:15000});
+  await expect(correct({...await edit(),amount:15001})).rejects.toThrow("saldo");
+  await correct({...await edit(),amount:12000});
+  expect((await charge()).body?.paid).toBe(12000);
+  await correct({...await edit(),amount:15000});
+  const refund=crypto.randomUUID();
+  await finance({action:"payment",collection:"bookings",target:booking,expected:(await charge()).revision,date:"2020-12-04",amount:-5000},refund);
+  expect((await charge()).body?.paid).toBe(10000);
+  await expect(correct({...await edit(),date:"2020-12-05"})).rejects.toThrow("estorno");
+  await correct({action:"entryDelete",target:refund,expected:(await financialRow("entries",refund)).revision,collection:"bookings",origin:booking,originRevision:(await charge()).revision});
+  await correct({...await edit(),amount:5000});
+  const second=crypto.randomUUID();
+  await finance({action:"payment",collection:"bookings",target:booking,expected:(await charge()).revision,date:"2020-12-04",amount:10000},second);
+  const before=(await db.query<{snap:object}>("select gl_backup($1) snap",[w])).rows[0].snap;
+  const del={...await edit(),action:"entryDelete",target:second,expected:(await financialRow("entries",second)).revision};
+  await login("authenticated",other);await expect(correct(del)).rejects.toThrow("Acesso");
+  await login("authenticated",user);const key=crypto.randomUUID();await correct(del,key);await correct(del,key);
+  expect((await charge()).body).toMatchObject({amount:15000,paid:5000,status:"Concluído"});
+  expect((await financialRow("entries",second)).body).toBeNull();
+  const wsRev=async()=>(await db.query<{revision:number}>("select revision from gl_workspace where id=$1",[w])).rows[0].revision;
+  await expect(db.query("select gl_restore($1,$2,$3)",[w,await wsRev(),before])).rejects.toThrow("anterior");
+  const current=(await db.query<{snap:object}>("select gl_backup($1) snap",[w])).rows[0].snap;
+  await db.query("select gl_restore($1,$2,$3)",[w,await wsRev(),current]);expect((await financialRow("entries",second)).body).toBeNull();
+  const invalid=crypto.randomUUID();
+  await expect(finance({...historical,target:invalid,start:"2020-12-01T15:00",paymentDate:"2999-10-01"})).rejects.toThrow("até hoje");
+  expect(await financialRow("bookings",invalid)).toBeUndefined();
+});
+
+it("altera e exclui despesa avulsa e preserva o custo físico nas correções de venda",async()=>{
+  await login("authenticated",user);
+  const bill=crypto.randomUUID(),sku=crypto.randomUUID(),sale=crypto.randomUUID();
+  await finance({action:"expense",target:bill,name:"Luz",date:"2020-11-01",amount:7000});
+  await correct({action:"expenseEdit",target:bill,expected:(await financialRow("bills",bill)).revision,amount:6000,date:"2020-11-02",due:"2020-12-10",name:"Energia",category:"Consumo"});
+  expect((await financialRow("bills",bill)).body).toMatchObject({date:"2020-11-02",category:"Consumo",due:"2020-12-10",amount:6000});
+  const payment=crypto.randomUUID();
+  await finance({action:"payment",collection:"bills",target:bill,expected:(await financialRow("bills",bill)).revision,date:"2020-11-03",amount:6000},payment);
+  const remove={action:"expenseDelete",target:bill,expected:(await financialRow("bills",bill)).revision};
+  await expect(correct(remove)).rejects.toThrow("confirme");
+  await correct({...remove,incorrectPayments:JSON.stringify({[payment]:(await financialRow("entries",payment)).revision})});
+  expect((await financialRow("entries",payment)).body).toBeNull();
+  expect((await financialRow("bills",bill)).body).toBeNull();
+  await finance({action:"item",target:sku,name:"Produto de teste",amount:1000});
+  await finance({action:"buy",target:sku,quantity:20000,amount:6000,paid:6000,date:"2020-10-01",paymentDate:"2020-10-02"});
+  await finance({action:"sell",target:sku,quantity:5000,paid:5000,date:"2020-10-10",paymentDate:"2020-10-12"},sale);
+  expect((await financialRow("entries",sale)).body?.date).toBe("2020-10-12");
+  await correct({action:"entryEdit",target:sale,expected:(await financialRow("entries",sale)).revision,collection:"sales",origin:sale,originRevision:(await financialRow("sales",sale)).revision,date:"2020-11-01",amount:5000});
+  expect((await financialRow("sales",sale)).body).toMatchObject({cost:1500,amount:5000,paid:5000,date:"2020-10-10"});
+  expect((await financialRow("items",sku)).body).toMatchObject({quantity:15000,value:4500});
+});
+
+it("aceita uma única correção concorrente de aporte e rejeita alteração na origem legada sem conciliação",async()=>{
+  await login("authenticated",user);
+  const receipt=crypto.randomUUID(),target=crypto.randomUUID();
+  await finance({action:"aporte",target,name:"Capital inicial",amount:2500,date:"2020-01-01"},receipt);
+  const expected=(await financialRow("entries",receipt)).revision;
+  const results=await Promise.allSettled([3000,3500].map(amount=>correct({action:"entryEdit",target:receipt,expected,amount,date:"2020-01-02",name:"Capital",category:"Sócia"})));
+  expect(results.filter(r=>r.status==="fulfilled")).toHaveLength(1);
+  expect(results.filter(r=>r.status==="rejected")).toHaveLength(1);
+  const bill=crypto.randomUUID(),pay=crypto.randomUUID();
+  await finance({action:"expense",target:bill,name:"Histórico importado",amount:2000});
+  await finance({action:"payment",collection:"bills",target:bill,expected:(await financialRow("bills",bill)).revision,amount:1000,date:"2020-03-01"},pay);
+  await db.exec("reset role");
+  await db.query("update gl_record set body=jsonb_set(body,'{paid}','900') where workspace=$1 and collection='bills' and id=$2",[w,bill]);
+  await login("authenticated",user);
+  await expect(correct({action:"entryDelete",target:pay,expected:(await financialRow("entries",pay)).revision,collection:"bills",origin:bill,originRevision:(await financialRow("bills",bill)).revision})).rejects.toThrow("diverge");
+  expect((await financialRow("entries",pay)).body?.amount).toBe(1000);
 });

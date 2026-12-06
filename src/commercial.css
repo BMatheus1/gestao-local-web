@@ -427,3 +427,6 @@
     margin-left: 0;
   }
 }
+
+.module-rows > .cash-history-row { display: flex; flex-wrap: wrap; gap: .45rem; align-items: center; }
+.cash-history-row > span { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
