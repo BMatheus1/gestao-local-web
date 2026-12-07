@@ -1,3 +1,4 @@
+import ActionLink from "./components/ActionLink";
 import {useRegister} from './use-register'
 import {saveRecord} from './register'
 import {discountAmount,type Discount} from './discount'
@@ -8,7 +9,6 @@ import { cents, decimal, today } from './domain'
 import { identityRepository } from './identity'
 import { agenda, saveBooking, type Booking, type Contact } from './schedule'
 import { statuses } from './accounts'
-import { Link } from 'react-router-dom'
 
 export function Agenda() {
   const [workspace, setWorkspace] = useState('')
@@ -67,6 +67,6 @@ export function Agenda() {
       <label>Valor em reais<input name="price" inputMode="decimal" required defaultValue={decimal(entry.row?.original ?? entry.row?.price ?? 0)}/></label>
       <label>Tipo de desconto<select name="discountMode" defaultValue={entry.row?.discount?.mode}><option value="reais">Reais</option><option value="percentual">Percentual</option></select></label><label>Desconto<input name="discount" defaultValue={decimal(entry.row?.discount?.value??0)}/></label><label>Motivo do desconto<input name="reason" defaultValue={entry.row?.discount?.reason}/></label><label>Situação<select name="status" defaultValue={entry.row?.status??"Agendado"}>{statuses.map(s=><option key={s}>{s}</option>)}</select></label><label>Observações<input name="notes" defaultValue={entry.row?.notes}/></label><button>Salvar horário</button><button type="button" onClick={()=>setEntry(undefined)}>Fechar</button>
       </fieldset></form></section>}
-    </> : <Link to="/configuracoes">Configurar estabelecimento para agendar</Link>}
+    </> : <ActionLink to="/configuracoes">Configurar estabelecimento para agendar</ActionLink>}
     <p role="status">{message}</p></>
 }

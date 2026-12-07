@@ -1,5 +1,6 @@
+import ActionLink from "./components/ActionLink";
 import { useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import { Boxes, Coins, History, ListFilter, MoreHorizontal, Package, PackageMinus, PackagePlus, PackageX, Pencil, Plus, Search, TriangleAlert } from "lucide-react";
 import { ConfirmAction } from "./components/ConfirmAction";
 import WorkPanel from "./components/WorkPanel";
@@ -103,7 +104,7 @@ export default function CloudStock({records, catalog, segment, editable, day, se
           <button className="secondary" onClick={()=>setPanel({operation:"history",item:selected})}><History size={16}/>Consultar histórico</button>
           {editable && (linkedServices.length ? <details>
             <summary>Excluir cadastro</summary><p>Substitua ou remova o material nas fichas técnicas abaixo antes de excluir o cadastro.</p>
-            <ul>{sortedBy(linkedServices,r=>r.body?.name??"").map(r=><li key={r.id}><Link to={"/servicos?ficha="+encodeURIComponent(r.id)}>{r.body?.name}</Link></li>)}</ul>
+            <ul>{sortedBy(linkedServices,r=>r.body?.name??"").map(r=><li key={r.id}><ActionLink to={"/servicos?ficha="+encodeURIComponent(r.id)}>{r.body?.name}</ActionLink></li>)}</ul>
           </details> : <ConfirmAction title="Excluir cadastro" triggerLabel="Excluir cadastro" description={"Este produto sairá das listas e dos seletores. As movimentações, compras e vendas vinculadas continuarão no histórico."+archiveInfo}
             action={async()=>{await queue({action:"stockDelete",target:selected.id,expected:selected.revision});close();}}/>)}
         </div>:

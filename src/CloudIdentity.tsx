@@ -1,3 +1,5 @@
+import ColorField from "./components/ColorField";
+import { SlidersHorizontal } from "lucide-react";
 import { sortedBy } from "./sorting";
 import { useRef, useState, type FormEvent } from "react";
 import ThemeGallery from "./ThemeGallery";
@@ -254,10 +256,12 @@ export default function CloudIdentity({
             </select>
           </label>
           <ThemeGallery active={draft.palette||preset.id} select={(id,dark)=>setDraft({...draft,palette:id,theme:dark?"dark":"light",accent:"",secondary:""})}/>
-          <div className="field-grid theme-colors">{(["accent","secondary"] as const).map((k,i)=><label key={k}>{i?"Cor secundária":"Cor principal"}<input type="color" value={/^#[0-9a-f]{6}$/i.test(draft[k])?draft[k]:i?preset.secondary:preset.primary} onChange={e=>setDraft({...draft,[k]:e.target.value})}/></label>)}</div>
-          <details><summary>Cores avançadas</summary>{(["accent","secondary"] as const).map((k,i)=><label key={k}>{i?"Hexadecimal secundário":"Hexadecimal principal"}<input value={draft[k]} maxLength={7} placeholder={i?preset.secondary:preset.primary} onChange={e=>setDraft({...draft,[k]:e.target.value})}/></label>)}</details>
+          <div className="field-grid theme-colors">{(["accent","secondary"] as const).map((k,i)=><ColorField key={k} label={i?"Cor secundária":"Cor principal"} value={/^#[0-9a-f]{6}$/i.test(draft[k])?draft[k]:i?preset.secondary:preset.primary} onChange={value=>setDraft({...draft,[k]:value})}/>)}</div>
+          <details className="color-advanced"><summary><SlidersHorizontal size={16}/>Cores avançadas</summary><div className="field-grid">{(["accent","secondary"] as const).map((k,i)=><label key={k}>{i?"Hexadecimal secundário":"Hexadecimal principal"}<input value={draft[k]} maxLength={7} pattern="#[a-fA-F0-9]{6}" placeholder={i?preset.secondary:preset.primary} onChange={e=>setDraft({...draft,[k]:e.target.value})}/>
+          {draft[k] && !/^#[a-f0-9]{6}$/i.test(draft[k]) && <small role="status">Use # seguido de seis dígitos hexadecimais.</small>}</label>)}</div></details>
+          <div className="appearance-reset">
           <button className="secondary" type="button" onClick={()=>setDraft({...draft,accent:"",secondary:""})}>Restaurar cores da paleta</button>
-          <button className="secondary" type="button" onClick={()=>setDraft({...draft,palette:current?.palette??"",theme:current?.theme??"light",accent:current?.accent??"",secondary:current?.secondary??""})}>Cancelar prévia de cores</button>
+
           <Button
             type="button"
             variant="ghost"
@@ -272,8 +276,9 @@ export default function CloudIdentity({
             }
           >
             Restaurar tema padrão
-          </Button>
+          </Button></div>
         </div>
+        <footer className="dialog-actions form-actions">{stage==="appearance" && (<button className="secondary" type="button" onClick={()=>setDraft({...draft,palette:current?.palette??"",theme:current?.theme??"light",accent:current?.accent??"",secondary:current?.secondary??""})}>Cancelar prévia de cores</button>)}
         {onboarding && stage !== "appearance" ? (
           <Button
             type="button"
@@ -290,7 +295,7 @@ export default function CloudIdentity({
           <Button key="save" type="submit" disabled={busy}>
             {busy ? "Salvando…" : "Salvar identidade"}
           </Button>
-        )}
+        )}</footer>
       </form>
       <p role="status">{message}</p>
     </section>

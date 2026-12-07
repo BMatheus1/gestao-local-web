@@ -1,8 +1,9 @@
+import ActionLink from "./components/ActionLink";
 import Shell from './Shell'
 import {themes,themeStyle} from './themes'
 import { lazy, Suspense, useEffect, useState, type FormEvent } from 'react'
 
-import { NavLink, Route, Routes } from 'react-router-dom'
+import { Route, Routes } from 'react-router-dom'
 import { identityRepository, identitySchema, type Identity } from './identity'
 const Management=lazy(()=>import('./Management').then(m=>({default:m.Management})))
 const Agenda=lazy(()=>import('./Agenda').then(m=>({default:m.Agenda})))
@@ -70,7 +71,7 @@ export default function LocalApp() {
           <section><h2>Seu estabelecimento</h2>
             {identity.name
               ? <p>{identity.segment || 'Identidade configurada neste dispositivo.'}</p>
-              : <NavLink to="/configuracoes">Configurar identidade</NavLink>}
+              : <ActionLink to="/configuracoes">Configurar identidade</ActionLink>}
           </section>
         </>} />
         <Route path="/configuracoes" element={<>

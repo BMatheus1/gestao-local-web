@@ -1,11 +1,11 @@
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "./ui/button";
 import WeekTimeGrid from "./WeekTimeGrid";
 import DayAvailability from "./DayAvailability";
 import {hoursLabel,scheduleFor,type Hours} from "../opening-hours";
 import { today, type Appointment } from "../domain";
-export type CalendarAppointment = Appointment & { hoursWarning?:string; calendarId?: string; clientLabel?: string; serviceLabel?: string };
+export type CalendarAppointment = Appointment & { revision?:number; hoursWarning?:string; calendarId?: string; clientLabel?: string; serviceLabel?: string };
 const calendarId = (a: CalendarAppointment) => a.calendarId ?? String(a.id);
 const canMove = (a: CalendarAppointment) => ["Agendado", "Confirmado"].includes(a.status);
 const key = (d: Date) =>
@@ -33,7 +33,7 @@ export function AgendaCalendar({
   name,
   create,
   edit,
-  moveAppointment,
+  moveAppointment, previewMove,
   professionalName,
 }: {
   hours?:Hours; now?:string; slots?:(day:string)=>string[]; bookSlot?:(day:string,time:string)=>void;
@@ -47,11 +47,12 @@ export function AgendaCalendar({
   name: (id: number) => string;
   create?: (date: string) => void;
   edit: (appointment: Appointment) => void;
-  moveAppointment?: (appointment: Appointment, date: string, time?: string) => void;
+  previewMove?: (appointment: CalendarAppointment,day:string,time:string)=>string;
+  moveAppointment?: (appointment: CalendarAppointment, date: string, time?: string) => void;
   professionalName?: (appointment: Appointment) => string | undefined;
 }) {
-  const [dragged, setDragged] = useState<string>();
-  const moving = appointments.find((a) => calendarId(a) === dragged && canMove(a));
+  const [dragged, setDragged] = useState<CalendarAppointment>();
+  const moving = dragged;
   const [dropDate, setDropDate] = useState<string>();
   const range = calendarRange(reference, view);
   const start = new Date(range.from + "T12:00:00"),
@@ -71,6 +72,20 @@ export function AgendaCalendar({
     } else d.setDate(d.getDate() + direction * (view === "week" ? 7 : 1));
     onReference(key(d));
   };
+  const navTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  function stopNavigation() { clearTimeout(navTimer.current); navTimer.current=undefined; }
+  useEffect(()=>stopNavigation,[]);
+  function dragNavigation(direction:number) {
+    return {
+      onDragOver:(e:React.DragEvent)=>{
+        if(!moveAppointment || !e.dataTransfer.types.includes("text/plain"))return;
+        e.preventDefault();
+        if(navTimer.current===undefined) navTimer.current=setTimeout(()=>{move(direction);},650);
+      },
+      onDragLeave:stopNavigation,
+      onDrop:(e:React.DragEvent)=>{e.preventDefault();stopNavigation();},
+    };
+  }
   const timeline = view === "week" && Boolean(slots);
   const formatRange = new Intl.DateTimeFormat("pt-BR", {day:"numeric", month:"short", year:"numeric"});
   return (
@@ -94,7 +109,7 @@ export function AgendaCalendar({
         <div className="actions">
           <Button
             variant="outline"
-            aria-label="Período anterior"
+            {...dragNavigation(-1)} aria-label="Período anterior"
             onClick={() => move(-1)}
           >
             <ChevronLeft size={16} />
@@ -110,7 +125,7 @@ export function AgendaCalendar({
           />
           <Button
             variant="outline"
-            aria-label="Próximo período"
+            {...dragNavigation(1)} aria-label="Próximo período"
             onClick={() => move(1)}
           >
             <ChevronRight size={16} />
@@ -121,13 +136,13 @@ export function AgendaCalendar({
         <div className="week-controls">{dayActions}{weekFilters}</div>
         <WeekTimeGrid days={days.map(key)} reference={reference} now={now} hours={hours} blockedDays={blockedDays}
           appointments={appointments} slots={slots} bookSlot={bookSlot} edit={edit} name={name}
-          onReference={onReference} professionalName={professionalName} move={moveAppointment}/>
+          onReference={onReference} professionalName={professionalName} move={moveAppointment} preview={previewMove}/>
       </> : <>{dayActions}
       <div className={`calendar-grid calendar-${view}`}>
         {days.map((d) => {
           const date = key(d);
           const blocked = blockedDays.get(date);
-          const canDrop = Boolean(!blocked && moveAppointment && moving && moving.start.slice(0, 10) !== date);
+          const canDrop = Boolean(moveAppointment && moving && moving.start.slice(0, 10) !== date);
           const list = appointments
             .filter((a) => a.start.slice(0, 10) === date)
             .sort((a, b) => a.start.localeCompare(b.start));
@@ -140,7 +155,7 @@ export function AgendaCalendar({
                 (blocked || (hours && !scheduleFor(hours,date).periods.length) ? "calendar-closed " : "") +
                 (date < range.from || date > range.to ? "outside" : "")
               }
-              key={date}
+              key={date} data-date={date}
               onDragOver={(e) => {
                 if (!canDrop) return;
                 e.preventDefault();
@@ -159,6 +174,7 @@ export function AgendaCalendar({
                 moveAppointment?.(moving, date);
               }}
             >
+              {moving && dropDate===date && <small className="month-drop-note">{previewMove?.(moving,date,moving.start.slice(11,16)) || moving.start.slice(11,16)}</small>}
               <div className="calendar-day-head">
                 <button
                   type="button"
@@ -209,7 +225,7 @@ export function AgendaCalendar({
                     onDragStart={(e) => {
                       e.dataTransfer.effectAllowed = "move";
                       e.dataTransfer.setData("text/plain", calendarId(a));
-                      setDragged(calendarId(a));
+                      setDragged(a);
                     }}
                     onDragEnd={() => {
                       setDragged(undefined);

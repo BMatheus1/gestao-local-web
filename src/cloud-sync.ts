@@ -150,17 +150,23 @@ export class CloudCache extends Dexie {
   }
   async enqueueCommand(command: Command) {
     const op = crypto.randomUUID();
-    await this.queue.add({
-      op,
-      entity: {
-        collection: "entries",
-        id: op,
-        revision: 0,
-        body: { name: command.action },
-      },
-      command,
-      time: Date.now(),
+    await this.transaction("rw",this.queue,async()=>{
+      if (command.action === "reschedule" && await this.queue.filter(p=>!p.conflict && p.command?.action==="reschedule" && p.command.target===command.target).first()) {
+        throw new Error("Já existe uma remarcação aguardando sincronização para este atendimento.");
+      }
+      await this.queue.add({
+        op,
+        entity: {
+          collection: "entries",
+          id: op,
+          revision: 0,
+          body: { name: command.action },
+        },
+        command,
+        time: Date.now(),
+      });
     });
+    return op;
   }
   async enqueue(entity: Entity) {
     await this.queue.add({ entity, op: crypto.randomUUID(), time: Date.now() });

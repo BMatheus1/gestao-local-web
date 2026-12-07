@@ -29,3 +29,11 @@ A ficha de materiais pertence ao serviço. O custo de uma linha vem da quantidad
 ## Verificação de mudanças
 
 Exercite formulários com pouco espaço, texto longo, nomes com acento, teclado, modo escuro e movimento reduzido. Verifique estados vazios, registros vinculados, operação repetida e fila offline. A verificação de geometria e a galeria dos formulários ficam em `verify-forms.mjs`. O roteiro `verify-ux.mjs` e os roteiros especializados exercitam os fluxos da agenda, estoque e cadastros no navegador. Use bancos de teste isolados para movimentações e exclusões.
+
+## Interações operacionais
+
+- Use ActionLink para navegar a um cadastro, contratação ou recebimento e Button para executar comandos. Mantenha links informativos, menus e abas com sua semântica própria.
+- Use FormActions ou o rodapé compartilhado form-actions. Alinhe campos adjacentes e preserve espaço para rótulos, mensagens de validação e foco.
+- Mantenha os cabeçalhos de seções retráteis proporcionais ao conteúdo. Uma linha deve ocupar entre 44 e 60 px; a expansão deve respeitar a largura do painel.
+- Na agenda, um destino válido deve remarcar diretamente. Revalide disponibilidade, revisão e permissão ao mover e desfazer. Diferencie operações em fila de operações confirmadas.
+- Em telas de toque, ofereça movimentação por toque e uma alternativa por botão e teclado. Verifique os fluxos em estados vazios, preenchidos, expandidos e interativos, inclusive nas paletas claras e escuras.

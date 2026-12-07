@@ -1,3 +1,4 @@
+import ActionLink from "./components/ActionLink";
 import {stockAdjustment} from './stock-adjust'
 import {RegisterPanel} from './RegisterPanel'
 import {useRegister} from './use-register'
@@ -38,7 +39,7 @@ export default function Commerce({selling}:{selling:boolean}){
    form.reset();setLines([crypto.randomUUID()]);setRequest(crypto.randomUUID());notify('Operação registrada.')
   }catch(error){notify(error instanceof Error?error.message:'Falha na operação.')}
  }
- if(!workspace)return <Link to="/configuracoes">Configurar estabelecimento</Link>
+ if(!workspace)return <ActionLink to="/configuracoes">Configurar estabelecimento</ActionLink>
  const options=(list:Item[])=>list.map(item=><option key={item.id} value={item.id}>{item.name}</option>)
  return <><h1>{selling?'Vendas':'Estoque'}</h1>
  {!selling && <><section><h2>Novo item</h2><form name="item" onSubmit={submit}><fieldset>

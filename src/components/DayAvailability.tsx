@@ -45,7 +45,7 @@ export default function DayAvailability({
               <button
                 type="button"
                 className="secondary"
-                key={t}
+                key={t} data-date={day} data-time={t}
                 onClick={() => create(day, t)}
               >
                 {t}

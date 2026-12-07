@@ -1,3 +1,4 @@
+import ActionLink from "./components/ActionLink";
 import { businessToday } from "./opening-hours";
 import DirectoryFilters from "./DirectoryFilters";
 import CloudRecipe from "./CloudRecipe";
@@ -650,6 +651,7 @@ export default function CloudDirectory({
         ) && <section className="directory-empty"><span className="brand-mark">{kind === "client" ? <Users size={19} /> : <BriefcaseBusiness size={19} />}</span><h2>Nenhum {entryName} cadastrado</h2>{editable && <button type="button" className="secondary" onClick={openEntry}>Adicionar {entryName}</button>}</section>}
       {directory && !offerTab && displayed
           .map((r) => {
+            const contracts = records.filter(x=>x.collection==="sales" && x.body?.contract && x.body.client===r.id);
             const history = clientBookings.get(r.id) ?? [];
             const active = history.filter((entry) => !["Cancelado", "Remarcado", "Arquivado", "Não compareceu"].includes(entry.body?.status ?? ""));
             const localDateTime = today() + "T" + new Date().toTimeString().slice(0,5);
@@ -720,10 +722,9 @@ export default function CloudDirectory({
               {kind === "client" && (
                 <details className="directory-history" open={params.get("cliente")===r.id || undefined}>
                   <summary><History size={17}/>Histórico e contato</summary>
-                  <CustomerProfile row={r} records={records} studio={identity?.body?.name??name} editable={editable}/>
+                  <CustomerProfile packages={features?.body?.package} combos={features?.body?.combo} row={r} records={records} studio={identity?.body?.name??name} editable={editable}/>
                   <CloudLoyalty records={records} owner={role==="owner"} send={editable?send:undefined} client={r.id}/>
-                  {records.filter(x=>x.collection==="sales" && x.body?.contract && x.body.client===r.id).map(x=><ContractCard row={x} records={records} key={x.id} send={editable?send:undefined}/>)}
-                  {editable && features?.body?.package && <Link to={"/servicos?oferta=package&cliente="+r.id}>Contratar pacote</Link>}
+                  {contracts.length>0 && <details className="profile-section"><summary>Combos e pacotes · {contracts.length}</summary>{contracts.map(x=><ContractCard row={x} records={records} key={x.id} send={editable?send:undefined}/>)}</details>}
                 </details>
               )}
             </article>
@@ -732,11 +733,11 @@ export default function CloudDirectory({
         .filter((p) => p.conflict)
         .map((p) => (
           <article key={p.op}>
-            <strong>Conflito · {p.entity.body?.name ?? "Exclusão"}</strong>
+            <strong>Conflito · {p.command?.action==="reschedule" ? "Remarcação de atendimento" : p.entity.body?.name ?? "Exclusão"}</strong>
             <p>{p.conflict}</p>
             <p>
               Versão remota:{" "}
-              {records.find(
+              {p.command?.action==="reschedule" ? (records.find(r=>r.collection==="bookings" && r.id===p.command?.target)?.body?.start?.slice(0,16).replace("T"," às ") ?? "Atendimento indisponível") : records.find(
                 (r) =>
                   r.collection === p.entity.collection && r.id === p.entity.id,
               )?.body?.name ?? "Cadastro excluído"}
@@ -769,7 +770,7 @@ export default function CloudDirectory({
           changed={() => refresh((t) => t + 1)}
         />
       )}
-      {page === "/vendas" && !showResale && <section className="module-panel"><h2>Revenda de produtos desativada</h2><p>Os recebimentos e o histórico continuam disponíveis no financeiro.</p><Link to="/financeiro">Consultar financeiro</Link>{role === "owner" && <Link to="/configuracoes?secao=features">Configurar revenda</Link>}</section>}
+      {page === "/vendas" && !showResale && <section className="module-panel"><h2>Revenda de produtos desativada</h2><p>Os recebimentos e o histórico continuam disponíveis no financeiro.</p><ActionLink to="/financeiro">Consultar financeiro</ActionLink>{role === "owner" && <ActionLink to="/configuracoes?secao=features">Configurar revenda</ActionLink>}</section>}
       {page === "/financeiro" && params.get("visao") === "planejamento" && (
         <CloudRegister db={db} records={records} editable={editable} changed={() => refresh((t) => t + 1)} />
       )}

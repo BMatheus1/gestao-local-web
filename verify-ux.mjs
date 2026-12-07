@@ -14,6 +14,7 @@ export async function reviewUx(page, base, shots, rows, scope) {
   const capture = async name => {
     if (shots) await page.screenshot({path:join(shots,name+".png"),animations:"disabled"});
   };
+  if (scope === "interactions") return (await import("./verify-interactions.mjs")).reviewInteractions(page, go, capture);
   if (scope === "base") {
     for (const [width,height] of [[1366,768],[390,844]]) {
       await page.setViewportSize({width,height});

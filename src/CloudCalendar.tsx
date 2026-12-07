@@ -10,13 +10,14 @@ export default function CloudCalendar({
   create,
   onAppointment,
   compact,
-  moveAppointment,
+  moveAppointment, previewMove,
 }: {
   compact: boolean;
   records: Entity[];
   create?: (date: string, time?: string, professional?: string, service?: string) => void;
   onAppointment: (id: string) => void;
-  moveAppointment?: (id: string, start: string) => void;
+  moveAppointment?: (id: string, start: string, choose: boolean, revision: number) => void;
+  previewMove?: (id:string, start:string)=>string;
 }) {
   const hours = records.find(r=>r.collection==="register" && r.id==="opening-hours")?.body?.hours;
   const now = businessToday(hours);
@@ -59,7 +60,7 @@ export default function CloudCalendar({
   );
   const appointments = filtered.map(({ body: b, id: calendarId }, id) => ({
     id,
-    calendarId,
+    calendarId, revision:filtered[id].revision,
     hoursWarning: warnings.get(calendarId),
     clientLabel: names[indexes.get(b!.client ?? "") ?? -1]?.body?.name ?? (compact ? undefined : b!.name),
     serviceLabel: names[indexes.get(b!.service ?? "") ?? -1]?.body?.name ?? (compact ? b!.name : ""),
@@ -142,7 +143,7 @@ export default function CloudCalendar({
         {needsProfessional && (compact || view !== "week") && <small>Selecione um profissional ou a agenda sem profissional para consultar horários livres.</small>}
       </div>
   );
-  if (compact) return <MobileAgenda duration={duration} availableSlots={availableSlots} hours={hours} now={now} reference={reference} select={setReference} appointments={appointments}
+  if (compact) return <MobileAgenda move={moveAppointment} moveSlots={(id,day,duration)=>suggestions(hours,day,duration).filter(t=>!previewMove?.(id,day+"T"+t))} duration={duration} availableSlots={availableSlots} hours={hours} now={now} reference={reference} select={setReference} appointments={appointments}
     blockedDays={blockedDays} filters={filters} activeFilters={[service, status, professional].filter(Boolean).length}
     edit={onAppointment} freeSlots={freeSlots}
     slotProfessional={activeProfessionals.length ? professionals.find(r => r.id === selectedProfessional)?.body?.name ?? "Sem profissional" : undefined}
@@ -165,7 +166,8 @@ export default function CloudCalendar({
         name={(index) => names[index]?.body?.name ?? "Cadastro indisponível"}
         create={create && ((date) => create(date, hours ? availableSlots(date)[0] : undefined, selectedProfessional,service))}
         edit={(a) => onAppointment(filtered[a.id].id)}
-        moveAppointment={moveAppointment && ((a, date, time) => moveAppointment(filtered[a.id].id, date + "T" + (time ?? a.start.slice(11, 16))))}
+        previewMove={(a,date,time)=>previewMove?.(a.calendarId!,date+"T"+time) ?? ""}
+        moveAppointment={moveAppointment && ((a, date, time) => moveAppointment(a.calendarId!, date + "T" + (time ?? a.start.slice(11, 16)),false,a.revision!))}
         professionalName={(a) => professionals.find((r) => r.id === filtered[a.id].body?.professional)?.body?.name}
         dayActions={
           <div

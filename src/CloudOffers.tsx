@@ -1,7 +1,8 @@
+import ActionLink from "./components/ActionLink";
 import { businessToday,initialHours } from "./opening-hours";
 import { PaymentDate } from "./CashCorrection";
 import { useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
+
 import { Layers3, Package } from "lucide-react";
 import type { Entity, Command } from "./cloud-sync";
 import { cents, decimal, money, today } from "./domain";
@@ -134,9 +135,9 @@ export function ContractCard({
         {money(b.paid ?? 0)} · Saldo {money((b.amount ?? 0) - (b.paid ?? 0))}
       </p>
       {send && (
-        <Link to={"/financeiro?visao=contas&registro=sales:" + row.id}>
+        <ActionLink to={"/financeiro?visao=contas&registro=sales:" + row.id}>
           Consultar pagamentos
-        </Link>
+        </ActionLink>
       )}
       <small>
         {b.expires
@@ -150,11 +151,11 @@ export function ContractCard({
         b.status === "Ativo" &&
         (!b.expires || b.expires >= today()) &&
         done + reserved.length < total && (
-          <Link
+          <ActionLink
             to={"/agenda?novo=1&cliente=" + b.client + "&contrato=" + row.id}
           >
             Agendar sessão
-          </Link>
+          </ActionLink>
         )}
       <details>
         <summary>Histórico de sessões</summary>

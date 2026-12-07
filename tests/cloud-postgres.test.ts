@@ -1335,3 +1335,45 @@ it("exclui cadastro avulso com tombstone e preserva a oferta de contratos vincul
   await finance({action:"catalogDelete",target:offer.id,expected:offer.revision});
   expect((await db.query("select body->>'state' as state from gl_record where workspace=$1 and collection='register' and id=$2",[w,offer.id])).rows[0].state).toBe("archived");
 });
+
+it.each(["package","combo"])("remarca sessão de %s e desfaz respeitando baixa financeira, materiais e revisões", async type=>{
+  await login("authenticated",user);
+  const workspace=crypto.randomUUID(), id=crypto.randomUUID(), agreement=crypto.randomUUID(), staff=crypto.randomUUID();
+  // Isolated, populated workspace. Exercise the public RPC as an authenticated editor.
+  await db.exec("reset role");
+  await db.query("insert into gl_workspace(id,name,revision) values($1,'Teste de sessão',9)",[workspace]);
+  await db.query("insert into gl_membership values($1,$2,'editor')",[workspace,user]);
+  const start="2036-06-03T10:00", next="2036-06-03T11:30";
+  const body={start,duration:45,client:"cliente",service:"tratamento",professional:staff,status:"Confirmado",contractId:agreement,paid:2500,amount:9000,notes:"Retorno"};
+  const seeds=[
+    ["bookings",id,body],["sales",agreement,{date:"2036-06-01",expires:"2036-06-30",contract:{type},status:"Ativo"}],
+    ["entries","sinal",{date:"2036-05-30",source:"bookings",origin:id,amount:2500}],
+    ["register",staff,{kind:"professional",state:"active"}],["items","insumo",{stock:20}],
+    ["register","pontos",{kind:"pointLot",client:"cliente",amount:9}],
+  ] as const;
+  for (const [i,[collection,key,data]] of seeds.entries()) {
+    await db.query("insert into gl_record(workspace,collection,id,revision,body) values($1,$2,$3,$4,$5)",[workspace,collection,key,i+1,data]);
+  }
+  await login("authenticated",user);
+  const booking=async()=> (await db.query<{revision:number;body:typeof body}>("select revision,body from gl_record where workspace=$1 and collection='bookings' and id=$2",[workspace,id])).rows[0];
+  const ledger=async()=> (await db.query("select collection,id,revision,body from gl_record where workspace=$1 and collection not in ('bookings','audit') order by collection,id",[workspace])).rows;
+  const initial=await ledger();
+  const move=(expected:number,time:string,target=id,op=crypto.randomUUID())=>db.query("select gl_reschedule($1,$2,$3)",[workspace,op,JSON.stringify({action:"reschedule",target,expected,start:time,duration:45,professional:staff})]);
+  const original=await booking(), op=crypto.randomUUID();
+  await move(original.revision,next,id,op);
+  await move(original.revision,next,id,op);
+  const moved=await booking();
+  expect(moved.body).toEqual({...body,start:next});
+  await expect(move(original.revision,"2036-06-04T10:00")).rejects.toThrow("Conflito");
+  await expect(move(moved.revision,"2036-07-03T10:00")).rejects.toThrow("vigência");
+  await move(moved.revision,start);
+  expect((await booking()).body).toEqual(body);
+  await move((await booking()).revision,next);
+  const blocker=crypto.randomUUID();
+  await db.exec("reset role");
+  await db.query("select gl_private.write_record($1,'bookings',$2,$3)",[workspace,blocker,body]);
+  await login("authenticated",user);
+  await expect(move((await booking()).revision,start)).rejects.toThrow("Horário ocupado");
+  expect((await booking()).body.start).toBe(next);
+  expect(await ledger()).toEqual(initial);
+});

@@ -92,9 +92,10 @@ export async function reviewWeek(page,base,shots,rows){
   await week.evaluate(element=>{element.scrollTop=100;});
   expect((await week.locator(".week-days").boundingBox()).y).toBeCloseTo(headerY,0);
   await week.evaluate(element=>{element.scrollTop=0;});
-  await events.filter({hasText:clients[0]}).dragTo(available("2027-02-09","10:30"));
-  await expect(details.getByLabel("Novo horário")).toHaveValue("2027-02-09T10:45");
-  await details.getByRole("button",{name:"Fechar atendimento"}).click();
+  await events.filter({hasText:clients[0]}).dragTo(available("2027-02-09","10:00"),{sourcePosition:{x:8,y:6},targetPosition:{x:25,y:6}});
+  await expect(page.getByRole("button",{name:"Desfazer",exact:true})).toBeVisible();
+  await page.getByRole("button",{name:"Desfazer",exact:true}).click();
+  await expect(page.locator(".move-feedback")).toContainText("Horário restaurado");
   const add=page.getByRole("button",{name:"Mostrar horários adicionais"});
   await add.click();
   await expect(week.locator(".week-axis span")).toHaveCount(24);

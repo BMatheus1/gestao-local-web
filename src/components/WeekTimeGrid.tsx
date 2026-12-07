@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type KeyboardEvent } from "react";
+import { useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent } from "react";
 import { CalendarDays, Clock3, Expand, Shrink } from "lucide-react";
 import type { CalendarAppointment } from "./AgendaCalendar";
 import { minutes, outsideHours, scheduleFor, type Hours } from "../opening-hours";
@@ -16,6 +16,7 @@ type Props = {
   slots: (day: string) => string[];
   bookSlot?: (day: string, time: string) => void;
   edit: (appointment: CalendarAppointment) => void;
+  preview?: (appointment: CalendarAppointment, day:string, time:string)=>string;
   move?: (appointment: CalendarAppointment, day: string, time?: string) => void;
   name: (id: number) => string;
   professionalName?: (appointment: CalendarAppointment) => string | undefined;
@@ -26,10 +27,17 @@ const weekday = new Intl.DateTimeFormat("pt-BR", {weekday:"short"});
 const longDate = new Intl.DateTimeFormat("pt-BR", {dateStyle:"full"});
 const hourHeight = 66;
 
-export default function WeekTimeGrid({days, reference, now, hours, blockedDays, appointments, onReference, slots, bookSlot, edit, move, name, professionalName}: Props) {
+export default function WeekTimeGrid({days, reference, now, hours, blockedDays, appointments, onReference, slots, bookSlot, edit, move, preview, name, professionalName}: Props) {
   const [expanded, expand] = useState(false);
   const [dragged, drag] = useState<CalendarAppointment>();
-  const [target, setTarget] = useState<string>();
+  const pickup = useRef(0);
+  const [target, setTarget] = useState<{day:string; minute:number; issue:string}>();
+  function destination(e: DragEvent<HTMLDivElement>) {
+    const offset = e.clientY-e.currentTarget.getBoundingClientRect().top-pickup.current;
+    const raw=start+offset*60/hourHeight;
+    if (dragged && e.currentTarget.dataset.day===dragged.start.slice(0,10) && Math.abs(raw-minutes(dragged.start.slice(11,16)))<2) return minutes(dragged.start.slice(11,16));
+    return Math.max(0, Math.min(1425, Math.round(raw/15)*15));
+  }
   const layout = days.map(day => {
     const block = blockedDays.get(day);
     const periods = dayPeriods(hours, day, Boolean(block));
@@ -69,18 +77,24 @@ export default function WeekTimeGrid({days, reference, now, hours, blockedDays, 
         </div>
         <div className="week-band week-body" style={{height:(end-start)*hourHeight/60,"--week-hour":hourHeight+"px"} as CSSProperties}>
           <div className="week-axis" aria-hidden>{ticks.map(t=><span key={t} style={{top:(t-start)*hourHeight/60}}>{clockLabel(t)}</span>)}</div>
-          {layout.map(({day,events,free,periods,note}) => <div key={day} className="week-day" data-day={day} data-drop={target===day}
-            onDragOver={e=>{if(dragged && move && !blockedDays.has(day)){e.preventDefault();e.dataTransfer.dropEffect="move";setTarget(day);}}}
+          {layout.map(({day,events,free,periods,note}) => <div key={day} className="week-day" data-day={day} data-drop={target?.day===day}
+            onDragOver={e=>{
+              if (!dragged || !move) return;
+              e.preventDefault();
+              const minute=destination(e);
+              const issue=preview?.(dragged,day,clockLabel(minute)) ?? "";
+              e.dataTransfer.dropEffect="move";
+              if(target?.day!==day || target.minute!==minute) setTarget({day,minute,issue});
+            }}
             onDragLeave={e=>{if(!(e.relatedTarget instanceof Node) || !e.currentTarget.contains(e.relatedTarget))setTarget(undefined);}}
             onDrop={e=>{
               e.preventDefault();
-              if(dragged && move && !blockedDays.has(day)){
-                const offset=e.clientY-e.currentTarget.getBoundingClientRect().top;
-                const time=Math.min(1439,Math.max(0,Math.round((start+offset*60/hourHeight)/15)*15));
-                move(dragged,day,clockLabel(time));
-              }
+              if(dragged && move) move(dragged,day,clockLabel(destination(e)));
               drag(undefined);setTarget(undefined);
             }}>
+            {target?.day===day && dragged && <div className="week-drop-preview" data-invalid={Boolean(target.issue)} style={pos(target.minute,Math.min(1440,target.minute+dragged.duration))}>
+              <strong>{clockLabel(target.minute)} – {clockLabel(Math.min(1440,target.minute+dragged.duration))}</strong>
+              {target.issue && <small>{target.issue}</small>}</div>}
             {periods.map(p=><div key={p.from} className="week-open" style={pos(minutes(p.from),minutes(p.to))}/>)}
             {(note || !periods.length) && <span className="week-closure" title={note || "Fechado"}>{note || "Fechado"}</span>}
             {bookSlot && free.map((time,i)=>{
@@ -103,7 +117,7 @@ export default function WeekTimeGrid({days, reference, now, hours, blockedDays, 
                 style={{...pos(from,to),left:"calc("+lane/count*100+"% + 2px)",width:"calc("+100/count+"% - "+gutter+"px)"}}
                 title={label} aria-label={label}
                 draggable={Boolean(move && ["Agendado","Confirmado"].includes(item.status))}
-                onDragStart={e=>{e.dataTransfer.effectAllowed="move";e.dataTransfer.setData("text/plain",signed(item));drag(item);}}
+                onDragStart={e=>{pickup.current=e.clientY-e.currentTarget.getBoundingClientRect().top+(Date.parse(day+"T"+clockLabel(from)+"Z")-Date.parse(item.start.slice(0,16)+"Z"))/3600000*hourHeight;e.dataTransfer.effectAllowed="move";e.dataTransfer.setData("text/plain",signed(item));drag(item);}}
                 onDragEnd={()=>{drag(undefined);setTarget(undefined);}} onClick={()=>edit(item)}>
                 <span className="week-event-time">{time}{warning && <span aria-hidden> ⚠</span>}</span>
                 <strong>{client}</strong>{!compact && <small>{service}</small>}{to-from>=62 && <small>{warning || item.status}</small>}

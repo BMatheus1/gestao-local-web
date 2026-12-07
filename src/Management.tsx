@@ -1,3 +1,4 @@
+import ActionLink from "./components/ActionLink";
 import {expenseCategories,paymentMethods} from "./suggestions";
 import {HistoryPanel} from './HistoryPanel'
 import {ReportPanel} from './ReportPanel'
@@ -56,7 +57,7 @@ export function Management({kind}:{kind:'client'|'service'|'finance'}) {
   } catch(error){notify(String(error))}
  }
  const title=kind==='finance'?'Financeiro':kind==='service'?'Serviços':'Clientes'
- if(!workspace)return <Link to="/configuracoes">Configurar estabelecimento</Link>
+ if(!workspace)return <ActionLink to="/configuracoes">Configurar estabelecimento</ActionLink>
  return <><h1>{title}</h1>{kind==='finance' && <section className="metrics">{Object.entries(totals(rows,bills,entries,sales)).map(([label,value])=><div key={label}>{label}<strong>{money(value)}</strong></div>)}</section>}
  <section><h2>{kind==='finance'?'Nova despesa':edit?'Editar cadastro':'Novo cadastro'}</h2>
  <form key={edit?.id??0} onSubmit={submit}><fieldset>

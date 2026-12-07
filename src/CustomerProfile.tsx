@@ -1,6 +1,7 @@
 import { sortedNames } from "./sorting";
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import ActionLink from "./components/ActionLink";
+import { CalendarPlus, ClipboardList, Gift, History, MessageCircle, Package } from "lucide-react";
 import { money, today } from "./domain";
 import type { Entity } from "./cloud-sync";
 
@@ -8,12 +9,12 @@ export default function CustomerProfile({
   row,
   records,
   studio,
-  editable,
+  editable, packages, combos,
 }: {
   row: Entity;
   records: Entity[];
   studio: string;
-  editable: boolean;
+  editable: boolean; packages?: boolean; combos?: boolean;
 }) {
   const [from, start] = useState(""),
     [to, end] = useState(""),
@@ -84,7 +85,11 @@ export default function CustomerProfile({
   };
   return (
     <section className="customer-profile">
-      <h3>Resumo da cliente</h3>
+      <header className="profile-heading"><span className="profile-avatar" aria-hidden>{b.name?.trim().split(/\s+/).filter((_,i,a)=>i===0 || i===a.length-1).map(part=>part[0]).join("").toLocaleUpperCase("pt-BR")}</span>
+        <div><h3>{b.name}</h3><small>{[b.phone,b.email].filter(Boolean).join(" · ") || "Contato não informado"}</small></div></header>
+      {editable && <div className="profile-actions"><ActionLink primary to={"/agenda?novo=1&cliente="+row.id}><CalendarPlus size={16}/>Agendar atendimento</ActionLink>
+        {packages && <ActionLink to={"/servicos?oferta=package&cliente="+row.id}><Package size={16}/>Contratar pacote</ActionLink>}
+        {combos && <ActionLink to={"/servicos?oferta=combo&cliente="+row.id}><Gift size={16}/>Contratar combo</ActionLink>}</div>}
       <div className="profile-summary">
         <span>
           Atendimentos <b>{attended.length}</b>
@@ -95,10 +100,10 @@ export default function CustomerProfile({
         <span>
           A receber <b>{money(due)}</b>
         </span>
+        <span>Último atendimento<b>{pretty(last)}</b></span><span>Próximo atendimento<b>{pretty(next?.body?.start)}</b></span>
       </div>
       <p>
-        Primeiro atendimento {pretty(first)} · Último {pretty(last)} · Próximo{" "}
-        {pretty(next?.body?.start)}
+        Primeiro atendimento {pretty(first)}
       </p>
       {attended.length > 1 && first && last && (
         <p>
@@ -112,24 +117,23 @@ export default function CustomerProfile({
         </p>
       )}
       <details>
-        <summary>Dados e preferências</summary>
+        <summary><ClipboardList size={16}/>Dados e preferências</summary>
         {[
           b.phone,
           b.email,
           b.origin,
           b.preferences,
           b.notes,
-          b.birthday &&
-            "Aniversário · " + b.birthday.split("-").reverse().join("/"),
-          b.returnDate && "Retorno · " + pretty(b.returnDate),
         ]
           .filter(Boolean)
           .map((s, i) => (
             <p key={i}>{s}</p>
           ))}
       </details>
+      {(b.birthday || b.returnDate) && <details><summary><CalendarPlus size={16}/>Aniversário e lembretes</summary>
+        {b.birthday && <p>Aniversário · {b.birthday.split("-").reverse().join("/")}</p>}{b.returnDate && <p>Retorno · {pretty(b.returnDate)}</p>}</details>}
       <details>
-        <summary>Atendimentos, compras e pagamentos</summary>
+        <summary><History size={16}/>Atendimentos, compras e pagamentos</summary>
         <div className="field-grid">
           <label>
             De
@@ -160,7 +164,7 @@ export default function CustomerProfile({
             </span>
             <b>{money((r.body?.kind === "bookingCredit" ? r.body.paid : r.body?.amount) ?? 0)}</b>
             {editable && r.collection !== "entries" && (
-              <Link
+              <ActionLink
                 to={
                   "/financeiro?visao=contas&registro=" +
                   r.collection +
@@ -169,18 +173,15 @@ export default function CustomerProfile({
                 }
               >
                 Ver pagamentos
-              </Link>
+              </ActionLink>
             )}
           </div>
         ))}
         {!history.length && <p>Nenhum registro no período.</p>}
       </details>
-      {editable && (
-        <Link to={"/agenda?novo=1&cliente=" + row.id}>Agendar atendimento</Link>
-      )}
       {/^\d{10,15}$/.test(number) && b.contactAllowed && (
         <details>
-          <summary>Preparar mensagem no WhatsApp</summary>
+          <summary><MessageCircle size={16}/>Preparar mensagem no WhatsApp</summary>
           <label>
             Modelo
             <select
@@ -216,7 +217,7 @@ export default function CustomerProfile({
             Mensagem
             <textarea value={text} onChange={(e) => setText(e.target.value)} />
           </label>
-          <a
+          <a className="btn btn-outline btn-md"
             target="_blank"
             rel="noopener noreferrer"
             href={

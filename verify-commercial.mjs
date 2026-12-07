@@ -169,6 +169,7 @@ export async function reviewCommercial(page, base, shots, client) {
   await go("/clientes?cliente=" + client);
   await page.locator(".customer-profile").scrollIntoViewIfNeeded();
   await capture("ficha");
+  await page.locator("details.profile-section").filter({has:page.getByText("Extrato e validade",{exact:true})}).locator(":scope > summary").click();
   await page.getByText("Extrato e validade").click();
   await page.getByText("Extrato e validade").scrollIntoViewIfNeeded();
   await capture("fidelidade");

@@ -55,10 +55,10 @@ export default function CloudLoyalty({ records, owner, send, client }: Props) {
     const balance = pointBalance(lots, today()),
       threshold = b?.threshold ?? 0;
     return (
-      <section className="offer-card">
-        <h3>
+      <details className="profile-section">
+        <summary>
           <Award size={18} /> {b?.name ?? "Fidelidade"}
-        </h3>
+        </summary>
         <strong>{balance} pontos</strong>
         {threshold > 0 && (
           <>
@@ -149,7 +149,7 @@ export default function CloudLoyalty({ records, owner, send, client }: Props) {
           </details>
         )}
         <p role="status">{message}</p>
-      </section>
+      </details>
     );
   }
   if (!enabled) return null;

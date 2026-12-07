@@ -1,3 +1,4 @@
+import ActionLink from "./components/ActionLink";
 import { useState } from "react";
 import {
   ArrowUpRight,
@@ -143,7 +144,7 @@ export default function OverviewAgenda({ records }: { records: Entity[] }) {
                   {b.status ?? "Agendado"} · {b.duration ?? 60} min ·{" "}
                   {money(b.amount ?? 0)}
                 </p>
-                <NavLink to="/agenda">Abrir agenda completa</NavLink>
+                <ActionLink to="/agenda">Abrir agenda completa</ActionLink>
               </details>
             );
           })}

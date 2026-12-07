@@ -1,3 +1,4 @@
+import ActionLink from "./components/ActionLink";
 import {
   Check,
   CloudOff,
@@ -96,7 +97,7 @@ export default function SystemStatus({
             {version ? "Ver atualização" : "Verificar atualizações"}
           </button>
           {error && (
-            <a href="/configuracoes?secao=sync">Detalhes da sincronização</a>
+            <ActionLink to="/configuracoes?secao=sync" onClick={close}>Detalhes da sincronização</ActionLink>
           )}
         </>
       )}

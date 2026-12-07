@@ -134,6 +134,6 @@ export function StockForm({ operation, item, records, catalog, segment, resale, 
       </div>}
     </section>}
     {error && <p role="alert">{error}</p>}
-    <div className="stock-form-footer"><button type="button" className="secondary" onClick={close}>Cancelar</button><button type="submit" className="overview-primary"><Check size={16}/>{busy?"Salvando…":operation==="stockEdit"?"Salvar alterações":operation==="stockWithdraw"?"Confirmar saída":operation==="stockRestock"?"Confirmar reposição":"Salvar produto"}</button></div>
+    <div className="stock-form-footer dialog-actions form-actions"><button type="button" className="secondary" onClick={close}>Cancelar</button><button type="submit" className="overview-primary"><Check size={16}/>{busy?"Salvando…":operation==="stockEdit"?"Salvar alterações":operation==="stockWithdraw"?"Confirmar saída":operation==="stockRestock"?"Confirmar reposição":"Salvar produto"}</button></div>
     </fieldset></form>;
 }

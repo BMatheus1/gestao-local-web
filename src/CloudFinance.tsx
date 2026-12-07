@@ -15,7 +15,7 @@ import { ValuePicker } from "./components/ValuePicker";
 import { units } from "./suggestions";
 import { useCompactAgenda } from "./components/MobileAgenda";
 import {sessionAvailability} from "./CloudOffers";
-import CloudCalendar from "./CloudCalendar";
+import ManagedCalendar from "./ManagedCalendar";
 import CloudProfessionals, { ProfessionalOptions } from "./CloudProfessionals";
 import CloudCart from "./CloudCart";
 import CloudReport from "./CloudReport";
@@ -67,7 +67,6 @@ export default function CloudFinance({
     [busy, lock] = useState(false);
   const [formVersion, resetForm] = useState(0);
   const [appointment, setAppointment] = useState<string|undefined>(params.get("atendimento")??"");
-  const [dropStart, setDropStart] = useState<string>();
   const [newProfessional, setNewProfessional] = useState("");
   const [newService, setNewService] = useState("");
   const [bookingClient,setBookingClient]=useState(params.get("cliente")??"");
@@ -575,7 +574,7 @@ export default function CloudFinance({
                 )}
               {r.collection === "bookings" &&
                 ["Agendado", "Confirmado"].includes(r.body?.status ?? "") && (
-                  <details key={dropStart ?? r.revision} open={dropStart ? true : undefined}>
+                  <details key={r.revision}>
                     <summary><CalendarClock size={17}/>Remarcar atendimento</summary>
                     <form
                       onSubmit={async (e) => {
@@ -590,7 +589,6 @@ export default function CloudFinance({
                             duration: Number(data.get("duration")),
                             professional: String(data.get("professional") ?? ""),
                           });
-                          setDropStart(undefined);
                         } catch (error) {
                           notify(String(error));
                         }
@@ -602,7 +600,7 @@ export default function CloudFinance({
                           name="start"
                           type="datetime-local"
                           required
-                          defaultValue={dropStart ?? r.body?.start?.slice(0, 16)}
+                          defaultValue={r.body?.start?.slice(0, 16)}
                         />
                       </label>
                       <label>
@@ -738,14 +736,8 @@ export default function CloudFinance({
         )}
 
         {page === "/agenda" && (
-          <CloudCalendar
-            compact={mobileAgenda}
-            records={records}
-            onAppointment={setAppointment}
-            moveAppointment={editable ? (id, proposed) => {
-              setDropStart(proposed);
-              setAppointment(id);
-            } : undefined}
+          <ManagedCalendar db={db} changed={changed} editable={editable}
+            compact={mobileAgenda} records={records} onAppointment={setAppointment}
             create={
               editable
                 ? (date, time = "09:00", professional = "", service = "") => {
@@ -1052,7 +1044,6 @@ export default function CloudFinance({
             onClose={(event) => {
               if (event.target !== event.currentTarget) return;
               setAppointment(undefined);
-              setDropStart(undefined);
             }}
           >
             <div className="sheet-title">

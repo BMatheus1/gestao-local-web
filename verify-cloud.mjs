@@ -6,7 +6,7 @@ import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { join, dirname, basename } from "node:path";
 import { once } from "node:events";
 import { randomUUID } from "node:crypto";
-const port = process.env.GL_UX_REVIEW ? ({ base:46388, global:46389, directory:46390, stock:46391, week:46392 }[process.env.GL_UX_REVIEW] ?? 46393) : process.env.GL_FORMS_REVIEW ? 46387 : process.env.GL_COMMERCIAL_REVIEW ? 46386 : process.env.GL_ACCESS_REVIEW ? 46385 : process.env.GL_MOBILE_AGENDA_REVIEW ? 46384 : 46383,
+const port = process.env.GL_UX_REVIEW ? ({ base:46388, global:46389, directory:46390, stock:46391, week:46392, interactions:46394 }[process.env.GL_UX_REVIEW] ?? 46393) : process.env.GL_FORMS_REVIEW ? 46387 : process.env.GL_COMMERCIAL_REVIEW ? 46386 : process.env.GL_ACCESS_REVIEW ? 46385 : process.env.GL_MOBILE_AGENDA_REVIEW ? 46384 : 46383,
   base = "http://127.0.0.1:" + port;
 const temp = realpathSync(tmpdir()),
   output = mkdtempSync(join(temp, "gestao-local-cloud-test-"));
@@ -196,8 +196,12 @@ try {
   const commercialClient=process.env.GL_COMMERCIAL_REVIEW?(await import("./verify-commercial.mjs")).commercialFixtures(rows[1],date,workspaces[1]):undefined;
   if (process.env.GL_UX_REVIEW) {
     const scope = process.env.GL_UX_REVIEW;
-    if (["week","all"].includes(scope)) (await import("./verify-ux-agenda.mjs")).seedWeek(rows[1]);
-    if (["directory","all"].includes(scope)) (await import("./verify-ux-directory.mjs")).seedDirectory(rows[1],date);
+    if (["week","all","interactions"].includes(scope)) (await import("./verify-ux-agenda.mjs")).seedWeek(rows[1]);
+    if(scope==="interactions") {
+      const source=rows[1].find(r=>r.collection==="bookings" && r.body.start==="2027-02-08T09:00");
+      rows[1].push({...source,id:randomUUID(),revision:rows[1].length+1,body:{...source.body,start:"2027-02-15T09:00"}});
+    }
+    if (["directory","all","interactions"].includes(scope)) (await import("./verify-ux-directory.mjs")).seedDirectory(rows[1],date);
   }
   if (process.env.GL_MOBILE_AGENDA_REVIEW) {
     const { seedAgenda } = await import("./verify-mobile-agenda.mjs");
@@ -334,7 +338,8 @@ try {
           professional: args.cmd.professional || undefined,
         },
       });
-      return route.fulfill({ json: revision });
+      rows[active].push({collection:"audit",id:args.op,revision:revision+1,body:{action:"reschedule",origin:args.cmd.target}});
+      return route.fulfill({ json: revision+1 });
     }
     if (url.pathname.endsWith("/rpc/gl_edit")) {
       const a = route.request().postDataJSON();
@@ -808,7 +813,8 @@ try {
       const targetDay = page.locator(".calendar-cell:not(.outside):not(.calendar-closed):not(:has(.calendar-event))").first();
       const dateLabel = await targetDay.getByRole("button", { name: /^Selecionar / }).getAttribute("aria-label");
       await moved.dragTo(targetDay.getByRole("button", { name: /^Selecionar / }));
-      await expect(appointment.getByLabel("Novo horário")).toHaveValue(dateLabel.slice(11) + "T15:00");
+      await targetDay.locator(".calendar-event").filter({hasText:"15:00"}).click();
+      await appointment.getByText("Remarcar atendimento",{exact:true}).click();
       await appointment.getByLabel("Profissional").selectOption({ label: "Ana de teste" });
       await appointment.getByRole("button", { name: "Salvar novo horário" }).click();
       await expect(appointment.getByText(/15:00–/)).toBeVisible();

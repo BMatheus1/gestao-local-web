@@ -1,3 +1,4 @@
+import ActionLink from "./components/ActionLink";
 import { sortedBy } from "./sorting";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -297,13 +298,13 @@ export default function NotificationCenter({
           );
         })}
         {!visible.length && <p>Nenhuma notificação para este filtro.</p>}
-        <Link
+        <ActionLink
           to="/configuracoes?secao=notifications"
           onClick={() => dialog.current?.close()}
         >
           <Settings2 size={16} />
           Preferências de notificações
-        </Link>
+        </ActionLink>
         <p role="status">{message}</p>
       </dialog>
     </>
