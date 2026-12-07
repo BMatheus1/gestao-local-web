@@ -106,7 +106,12 @@ export async function reviewDirectory(page,base,shots,rows) {
   await sheet().getByText("Atualizar material").click();
   await sheet().getByRole("button",{name:"Salvar ficha técnica"}).click();
   await expect(edit).toBeVisible();
-  await edit.getByLabel("Preço",{exact:true}).fill("82,00");
+  await expect(sheet()).toHaveCount(0);
+  const priceField=edit.getByRole("textbox",{name:"Preço",exact:true});
+  await priceField.fill("82,00");
+  await expect(priceField).toHaveValue("82,00");
+  await expect(edit.getByRole("button",{name:"Salvar cadastro"})).toBeEnabled();
+  await expect(priceField).toHaveValue("82,00");
   await edit.getByRole("button",{name:"Salvar cadastro"}).click();
   await expect(directoryRow).toContainText(/82,00/);
   await directoryRow.getByRole("button",{name:"Ficha técnica",exact:true}).click();
