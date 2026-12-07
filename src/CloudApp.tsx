@@ -18,8 +18,10 @@ function readConfig() {
   }
 }
 const config = readConfig();
-const invite =
-  new URLSearchParams(location.hash.slice(1)).get("type") === "invite";
+const passwordLink = new URLSearchParams(location.hash.slice(1));
+const passwordLinkToken = ["invite", "recovery"].includes(passwordLink.get("type") ?? "")
+  ? passwordLink.get("access_token")
+  : null;
 const client = config
   ? createClient(config.url, config.key, {
       auth: {
@@ -38,7 +40,7 @@ type Membership = {
 export default function CloudApp() {
   const [session, setSession] = useState<Session | null>(null),
     [ready, setReady] = useState(false),
-    [recovery, reset] = useState(invite);
+    [recovery, reset] = useState(false);
   const [checking, setChecking] = useState(true);
   const [checkedScope, markChecked] = useState<string>();
   const [verified, verify] = useState("");
@@ -51,7 +53,7 @@ export default function CloudApp() {
     const { data } = client.auth.onAuthStateChange((event, s) => {
       setSession(s);
       setReady(true);
-      if (event === "PASSWORD_RECOVERY") reset(true);
+      if (event === "PASSWORD_RECOVERY" || (event === "INITIAL_SESSION" && s && s.access_token === passwordLinkToken)) reset(true);
       if (!s) {
         setMembers([]);
         verify("");markChecked(undefined);

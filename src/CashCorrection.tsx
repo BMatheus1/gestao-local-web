@@ -1,3 +1,4 @@
+import FormActions from "./components/FormActions";
 import { useRef, useState, type FormEvent } from "react";
 import { Pencil, Trash2 } from "lucide-react";
 import WorkPanel from "./components/WorkPanel";
@@ -55,8 +56,8 @@ export default function CashCorrection({row, origin, linked = [], day, send}: {r
   let revised=0;try{revised=cents(value)*Math.sign(b.amount??1);}catch{/* Incomplete decimal input. */}
   return <><button type="button" className="secondary icon-button" aria-label={"Editar "+label} onClick={()=>open("edit")}><Pencil size={16}/></button>
     <button type="button" className="secondary icon-button" aria-label="Excluir registro incorreto" onClick={()=>open("delete")}><Trash2 size={16}/></button>
-    {mode && <WorkPanel title={title} open={!!mode} close={()=>setMode(null)}>{mode&&<form onSubmit={save}><fieldset disabled={busy}>
-      <p>{origin?.body?.name || name} · {money(b.amount??0)} · {b.date?.slice(0,10).split("-").reverse().join("/")}</p>
+    {mode && <WorkPanel title={title} compact={mode==="delete"} icon={mode==="delete"?<Trash2 size={19}/>:<Pencil size={18}/>} open={!!mode} close={()=>setMode(null)}>{mode&&<form onSubmit={save}><fieldset disabled={busy}>
+      <div className="form-summary"><strong>{origin?.body?.name || name}</strong><small>{money(b.amount??0)} · {b.date?.slice(0,10).split("-").reverse().join("/")}</small></div>
       {mode==="edit"&&<>
         <label>Descrição<input name="name" required defaultValue={name} maxLength={120}/></label>
         <div className="field-grid"><label>Novo valor<input inputMode="decimal" required value={value} onChange={e=>setValue(e.target.value)}/></label>
@@ -69,10 +70,11 @@ export default function CashCorrection({row, origin, linked = [], day, send}: {r
         <p>{linked.length} movimentação(ões) vinculada(s), com saldo pago de {money(b.paid??0)}.</p>
         <label><input required type="checkbox" name="incorrectPayments"/>Confirmo que a despesa e todas essas movimentações foram lançadas por engano.</label>
       </>}
-      <label>Motivo da correção (opcional)<input name="reason" maxLength={250}/></label>
-      <p>{expense?(mode==="delete"?"A despesa sairá das contas a pagar. Confira primeiro os pagamentos vinculados.":"O valor contratado e o vencimento serão atualizados."):
-        "Valor no caixa após a correção: "+money((mode==="delete"?0:revised)*(["bills","retirada","prolabore"].includes(b.source??"")?-1:1))+"."}
+      <p className="form-impact">{expense?(mode==="delete"?"A despesa sairá das contas a pagar. Confira primeiro os pagamentos vinculados.":"O valor contratado e o vencimento serão atualizados."):
+        mode==="delete"?"Este lançamento será retirado do caixa na data original.":"Valor corrigido deste lançamento no caixa: "+money(revised*(["bills","retirada","prolabore"].includes(b.source??"")?-1:1))+"."}
         {origin && " Total pago após a correção: "+money((origin.body?.paid??0)-(b.amount??0)+(mode==="delete"?0:revised))+"."}</p>
-      <button>{mode==="delete"?"Confirmar exclusão":"Salvar correção"}</button><p role="status">{error}</p>
+      <label>Motivo da correção (opcional)<input name="reason" maxLength={250}/></label>
+      {error && <p role="alert">{error}</p>}
+      <FormActions back={()=>setMode(null)} submit={mode==="delete"?"Confirmar exclusão":"Salvar correção"} busy={busy} danger={mode==="delete"}/>
     </fieldset></form>}</WorkPanel>}</>;
 }

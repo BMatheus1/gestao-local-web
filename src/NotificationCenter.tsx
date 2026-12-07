@@ -146,7 +146,7 @@ export default function NotificationCenter({
             ))}
           </select>
         </label>
-        <label>
+        <label className="switch-line">
           <input
             type="checkbox"
             checked={!!personal.preferences.birthdays}

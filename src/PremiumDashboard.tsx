@@ -194,7 +194,7 @@ export default function PremiumDashboard({
     money(month.expenses),
   ];
   const sales = valid
-    .filter((r) => r.collection === "sales")
+    .filter((r) => r.collection === "sales" && r.body?.kind !== "bookingCredit")
     .sort((a, b) => (b.body?.date ?? "").localeCompare(a.body?.date ?? ""))
     .slice(0, 4);
   const shown = prefs.order.filter((id) => !prefs.hidden.includes(id));

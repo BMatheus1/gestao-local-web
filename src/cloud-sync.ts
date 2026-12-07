@@ -21,6 +21,7 @@ export type Entity = {
   id: string;
   revision: number;
   body: {
+    id?: number | string;
     name?: string;
     before?: {name?:string; amount?:number; date?:string};
     after?: {name?:string; amount?:number; date?:string};
@@ -67,6 +68,7 @@ export type Entity = {
     duration?: number;
     pricing?: { recipe: { item: string; quantity: number }[] };
     materialCost?: number;
+    materialDate?: string;
     historicalAmount?: number;
     adjustments?: { date: string; revenue: number; cost: number }[];
     returned?: number;
@@ -110,7 +112,7 @@ export type Entity = {
     unit?: string;
     value?: number;
     state?: string;
-    kind?: "pointEvent" | "pointLot" | "loyaltyRules" | "offer" | "features"
+    kind?: "bookingCredit" | "materialCorrection" | "pointEvent" | "pointLot" | "loyaltyRules" | "offer" | "features"
       | "client"
       | "service"
       | "supplier"
@@ -178,7 +180,7 @@ export async function synchronize(
               : ["redeem","pointsAdjust","loyaltyRules"].includes(pending.command.action) ? "gl_loyalty"
               : ["features","offer","contract","contractCancel"].includes(pending.command.action) ? "gl_offer"
               : pending.command.action === "purchaseReturn" ? "gl_purchase_return"
-              : ["bookingDelete", "bookingEdit"].includes(pending.command.action) ? "gl_booking_record" : "gl_finance",
+              : ["bookingDelete", "bookingEdit", "completedEdit", "completedDelete", "completedReopen", "completedReconcile"].includes(pending.command.action) ? "gl_booking_record" : "gl_finance",
             {
               w: workspace,
               op: pending.op,

@@ -45,6 +45,7 @@ beforeAll(async () => {
     "202612060005_client_profile.sql",
     "202612060006_personal_notifications.sql",
     "202612060007_financial_corrections.sql",
+    "202612060008_completed_bookings.sql",
   ])
     await db.exec(await readFile("supabase/migrations/" + file, "utf8"));
   await db.query("insert into auth.users values($1),($2)", [user, other]);
@@ -912,6 +913,19 @@ it("contrata quatro sessões por 220, reserva e consome duas sem novo faturament
  await correct({action:"entryEdit",target:entry.id,expected:entry.revision,collection:"sales",origin:sale,originRevision:(await record("sales",sale)).revision,date:"2020-01-01",amount:10000});
  expect((await record("sales",sale)).body).toMatchObject({amount:22000,paid:10000});
  expect((await db.query("select count(*)::int n from gl_record where workspace=$1 and collection='bookings' and body->>'contractId'=$2 and body->>'status'='Concluído'",[w,sale])).rows).toEqual([{n:2}]);
+ const sessions=(await db.query<{id:string}>("select id from gl_record where workspace=$1 and collection='bookings' and body->>'contractId'=$2 and body->>'status'='Concluído' order by id",[w,sale])).rows;
+ const session=sessions[0].id, stable=(await record("bookings",sessions[1].id)).body;
+ const kept=(await record("sales",sale)).body;
+ expect((await record("bookings",session)).body.materialCost).toBe(0);
+ await applyBooking(await bookingCorrection(session,"completedReopen",{start:"2032-03-11T09:00",outsideConfirmed:"yes"}));
+ await finance({action:"status",target:session,expected:(await record("bookings",session)).revision,collection:"bookings",status:"Concluído"});
+ await applyBooking(await bookingCorrection(session,"completedDelete"));
+ expect((await record("sales",sale)).body).toEqual(kept);
+ expect((await record("bookings",sessions[1].id)).body).toEqual(stable);
+ expect((await record("register","points:bookings:"+session)).body.points).toBe(0);
+ await finance({action:"booking",target:crypto.randomUUID(),contractId:sale,name:"Reposição",amount:0,client:cid,service:svc,start:"2032-03-12T09:00",duration:30,outsideConfirmed:"yes"});
+ expect((await record("sales",sale)).body).toEqual(kept);
+
 
 });
 
@@ -1101,4 +1115,160 @@ it("aceita uma única correção concorrente de aporte e rejeita alteração na 
   await login("authenticated",user);
   await expect(correct({action:"entryDelete",target:pay,expected:(await financialRow("entries",pay)).revision,collection:"bills",origin:bill,originRevision:(await financialRow("bills",bill)).revision})).rejects.toThrow("diverge");
   expect((await financialRow("entries",pay)).body?.amount).toBe(1000);
+});
+
+async function bookingCorrection(target:string, action:string, extra:Record<string,unknown> = {}) {
+  const {body, revision} = await financialRow("bookings",target);
+  const linked=await db.query<{collection:string,id:string,revision:number}>(`
+    select collection,id,revision from gl_record where workspace=$1 and body is not null and (
+      (collection='entries' and body->>'origin'=$2 and body->>'source'='bookings') or
+      (collection='moves' and body->>'origin'=$2) or (collection='sales' and id=$3) or
+      (collection='register' and id=$4))`,[w,target,body?.contractId??null,"points:bookings:"+target]);
+  if(extra.materials==="reverse"){
+    for(const movement of linked.rows.filter(r=>r.collection==="moves")){
+      const item=(await financialRow("moves",movement.id)).body!.item!;
+      linked.rows.push({collection:"items",id:item,revision:(await financialRow("items",item)).revision});
+    }
+  }
+  return {action,target,expected:revision,dependencies:JSON.stringify(Object.fromEntries(linked.rows.map(r=>[r.collection+":"+r.id,r.revision]))),...extra};
+}
+const applyBooking=(cmd:object,op=crypto.randomUUID(),workspace=w)=>db.query("select gl_booking_record($1,$2,$3)",[workspace,op,cmd]);
+async function bookingFixture(withMaterials=false, paid=0){
+  const client=crypto.randomUUID(),service=crypto.randomUUID(),item=crypto.randomUUID(),id=crypto.randomUUID();
+  for(const [key,kind] of [[client,"client"],[service,"service"]])
+    await db.query("select gl_edit($1,$2,'names',$3,0,$4)",[w,crypto.randomUUID(),key,{kind,name:kind}]);
+  if(withMaterials){
+    await finance({action:"item",target:item,name:"Insumo",amount:1000});
+    await finance({action:"buy",target:item,amount:6000,quantity:20000});
+    await finance({action:"recipe",target:service,expected:(await financialRow("names",service)).revision,lines:[{item,quantity:5000}]});
+  }
+  await finance({action:"booking",target:id,client,service,name:"Atendimento de teste",amount:15000,start:"2019-09-10T11:00",duration:30,outsideConfirmed:"yes",
+    completed:"yes",initialPaid:paid,paymentDate:"2019-09-11"});
+  return {id,client,service,item};
+}
+
+it("exclui concluído sem consumo, inclusive com custo zero, sincroniza a lápide e protege o backup",async()=>{
+  await login("authenticated",user);
+  const {id}=await bookingFixture();
+  // Imported legacy bookings can include an explicit zero even when there was no physical movement.
+  await db.exec("reset role");
+  await db.query("select gl_private.write_record($1,'bookings',$2,body || jsonb_build_object('materialCost',0)) from gl_record where workspace=$1 and collection='bookings' and id=$2",[w,id]);
+  await login("authenticated",user);
+  expect((await financialRow("bookings",id)).body?.materialCost).toBe(0);
+  const snap=async()=>(await db.query<{s:object}>("select gl_backup($1) s",[w])).rows[0].s;
+  const restore=async(s:object)=>db.query("select gl_restore($1,(select revision from gl_workspace where id=$1),$2)",[w,s]);
+  const previous=await snap(), cmd=await bookingCorrection(id,"completedDelete"), op=crypto.randomUUID();
+  await expect(applyBooking(cmd,op,foreign)).rejects.toThrow("Acesso");
+  await login("authenticated",other);await expect(applyBooking(cmd)).rejects.toThrow("Acesso");await login("authenticated",user);
+  await applyBooking(cmd,op);await applyBooking(cmd,op);
+  const removed=await financialRow("bookings",id);
+  expect(removed.body).toBeNull();expect(removed.revision).toBeGreaterThan(cmd.expected);
+  expect((await financialRow("audit",op)).body).toMatchObject({member:user,action:"completedDelete",origin:id});
+  await expect(restore(previous)).rejects.toThrow("anterior");await restore(await snap());expect((await financialRow("bookings",id)).body).toBeNull();
+});
+
+it("edita a competência e o valor, preserva datas de caixa e rejeita revisões obsoletas",async()=>{
+  const {id,client,service}=await bookingFixture(false,4500);
+  const entry=(await db.query<{id:string}>("select id from gl_record where workspace=$1 and collection='entries' and body->>'origin'=$2",[w,id])).rows[0].id;
+  const fields={client,service,amount:12500,start:"2019-09-13T10:30",outsideConfirmed:"yes",name:"Descrição corrigida",notes:"Revisado"};
+  const cmd=await bookingCorrection(id,"completedEdit",fields);
+  await correct({action:"entryEdit",target:entry,expected:(await financialRow("entries",entry)).revision,origin:id,collection:"bookings",originRevision:cmd.expected,date:"2019-09-14",amount:4500});
+  await expect(applyBooking(cmd)).rejects.toThrow(/alterado|vínculos/);
+  const valid=await bookingCorrection(id,"completedEdit",fields);
+  const res=await Promise.allSettled([applyBooking(valid),applyBooking({...valid,name:"Outra edição"})]);
+  expect(res.filter(r=>r.status==="fulfilled")).toHaveLength(1);
+  expect((await financialRow("bookings",id)).body).toMatchObject({date:"2019-09-13",amount:12500,paid:4500,notes:"Revisado"});
+  expect((await financialRow("entries",entry)).body?.date).toBe("2019-09-14");
+  await expect(applyBooking(await bookingCorrection(id,"completedEdit",{...fields,amount:1000}))).rejects.toThrow("recebimentos");
+  await correct({action:"entryEdit",target:entry,expected:(await financialRow("entries",entry)).revision,origin:id,collection:"bookings",originRevision:(await financialRow("bookings",id)).revision,date:"2019-09-14",amount:3500});
+  expect((await financialRow("bookings",id)).body?.paid).toBe(3500);
+});
+
+it.each(["credit","incorrect"])("concilia recebimento e estorno preexistentes ao excluir com %s",async(payments)=>{
+  const {id,client}=await bookingFixture(false,6000),op=crypto.randomUUID(), refund=crypto.randomUUID();
+  await finance({action:"payment",collection:"bookings",target:id,expected:(await financialRow("bookings",id)).revision,amount:-1500,date:"2019-09-12"},refund);
+  const entries=(await db.query<{id:string}>("select id from gl_record where workspace=$1 and collection='entries' and body->>'origin'=$2",[w,id])).rows;
+  expect(entries).toHaveLength(2);
+  const cmd=await bookingCorrection(id,"completedDelete",{payments});
+  await expect(applyBooking({...cmd,payments:""})).rejects.toThrow("destino");
+  await applyBooking(cmd,op);await applyBooking(cmd,op);
+  expect((await financialRow("bookings",id)).body).toBeNull();
+  for(const row of entries){
+    const b=(await financialRow("entries",row.id)).body;
+    if(payments==="credit")expect(b).toMatchObject({source:"sales",origin:op,amount:row.id===refund?-1500:6000,date:row.id===refund?"2019-09-12":"2019-09-11"});
+    else expect(b).toBeNull();
+  }
+  if(payments==="credit"){
+    const credit=await financialRow("sales",op);
+    expect(credit.body).toMatchObject({client,kind:"bookingCredit",paid:4500,amount:0});
+    await finance({action:"payment",collection:"sales",target:op,expected:credit.revision,amount:-1000,date:"2019-09-18"});
+    expect((await financialRow("sales",op)).body?.paid).toBe(3500);
+  } else expect(await financialRow("sales",op)).toBeUndefined();
+  expect(await financialRow("entries",op)).toBeUndefined();
+});
+
+it.each(["keep","reverse"])("reabre e reconclui com estoque e fidelidade, trata consumo como %s",async(materials)=>{
+  const {id,item}=await bookingFixture(true,6000), op=crypto.randomUUID(),lot="points:bookings:"+id;
+  expect((await financialRow("items",item)).body).toMatchObject({quantity:15000,value:4500});
+  const points=(await financialRow("register",lot)).body!.points!;
+  expect(points).toBeGreaterThan(0);
+  const draft=crypto.randomUUID();
+  await finance({action:"booking",target:draft,client:(await financialRow("bookings",id)).body?.client,service:(await financialRow("bookings",id)).body?.service,name:"Outra reserva",amount:1000,duration:30,start:"2018-10-10T10:00",outsideConfirmed:"yes"});
+  await expect(applyBooking(await bookingCorrection(id,"completedReopen",{start:"2018-10-10T10:00",outsideConfirmed:"yes"}))).rejects.toThrow("ocupado");
+  await finance({action:"status",target:draft,collection:"bookings",expected:(await financialRow("bookings",draft)).revision,status:"Cancelado"});
+  const reopen=await bookingCorrection(id,"completedReopen",{start:"2019-09-11T09:30",outsideConfirmed:"yes"});
+  await applyBooking(reopen);expect((await financialRow("register",lot)).body?.points).toBe(0);
+  expect((await financialRow("bookings",id)).body).toMatchObject({status:"Confirmado",paid:6000,materialCost:1500});
+  await finance({action:"status",collection:"bookings",target:id,expected:(await financialRow("bookings",id)).revision,status:"Concluído"});
+  expect((await financialRow("register",lot)).body?.points).toBe(points);
+  expect((await financialRow("items",item)).body).toMatchObject({quantity:15000,value:4500});
+  const cmd=await bookingCorrection(id,"completedDelete",{payments:"incorrect",materials});
+  if(materials==="reverse"){
+    const deps=JSON.parse(cmd.dependencies);deps["items:"+item]--;
+    await expect(applyBooking({...cmd,dependencies:JSON.stringify(deps)})).rejects.toThrow("vínculos");
+  }
+  await expect(applyBooking(await bookingCorrection(id,"completedDelete",{payments:"incorrect"}))).rejects.toThrow("materiais");
+  await applyBooking(cmd,op);await applyBooking(cmd,op);
+  expect((await financialRow("items",item)).body).toMatchObject(materials==="keep"?{quantity:15000,value:4500}:{quantity:20000,value:6000});
+  expect((await financialRow("register","materials:"+op)).body).toMatchObject({cost:materials==="keep"?1500:0,date:"2019-09-10"});
+  expect((await financialRow("register",lot)).body?.points).toBe(0);
+  const moves=(await db.query("select body from gl_record where workspace=$1 and collection='moves' and body->>'origin'=$2",[w,"materials:"+op])).rows;
+  expect(moves).toHaveLength(materials==="keep"?1:2);
+});
+
+it("reconcilia um saldo legado com o livro de caixa e permite registrar o pagamento faltante",async()=>{
+  await login("authenticated",user);
+  const {id}=await bookingFixture(false,2000);
+  await db.exec("reset role");
+  await db.query("select gl_private.write_record($1,'bookings',$2,body || jsonb_build_object('paid',4500)) from gl_record where workspace=$1 and collection='bookings' and id=$2",[w,id]);
+  await login("authenticated",user);
+  await expect(applyBooking(await bookingCorrection(id,"completedDelete",{payments:"credit"}))).rejects.toThrow("saldo");
+  const reconcile=await bookingCorrection(id,"completedReconcile",{confirmed:"yes"});
+  await expect(applyBooking({...reconcile,confirmed:""})).rejects.toThrow("Confira");
+  await applyBooking(reconcile);
+  expect((await financialRow("bookings",id)).body?.paid).toBe(2000);
+  await finance({action:"payment",collection:"bookings",target:id,expected:(await financialRow("bookings",id)).revision,amount:2500,date:"2019-09-12"});
+  const op=crypto.randomUUID();
+  await applyBooking(await bookingCorrection(id,"completedDelete",{payments:"credit"}),op);
+  expect((await financialRow("sales",op)).body?.paid).toBe(4500);
+  expect((await db.query("select id from gl_record where workspace=$1 and collection='entries' and body->>'origin'=$2",[w,op])).rows).toHaveLength(2);
+});
+
+it("identifica uma baixa importada pelo identificador local e preserva as baixas de outras clientes",async()=>{
+  const {id,item}=await bookingFixture(true);
+  const old=(await db.query<{id:string,body:object}>("select id,body from gl_record where workspace=$1 and collection='moves' and body->>'origin'=$2",[w,id])).rows[0];
+  const key="consumo-47-"+item, otherKey="consumo-470-"+item;
+  await db.exec("reset role");
+  await db.query("select gl_private.write_record($1,'bookings',$2,body || jsonb_build_object('id',47)) from gl_record where workspace=$1 and collection='bookings' and id=$2",[w,id]);
+  await db.query("select gl_private.write_record($1,'moves',$2,null)",[w,old.id]);
+  for(const k of [key,otherKey])await db.query("select gl_private.write_record($1,'moves',$2,$3)",[w,k,{...old.body,origin:"Consumo"}]);
+  await login("authenticated",user);
+  const cmd=await bookingCorrection(id,"completedDelete",{materials:"reverse"});
+  await expect(applyBooking(cmd)).rejects.toThrow("vínculos");
+  const linked=JSON.parse(cmd.dependencies);
+  linked["moves:"+key]=(await financialRow("moves",key)).revision;
+  linked["items:"+item]=(await financialRow("items",item)).revision;
+  await applyBooking({...cmd,dependencies:JSON.stringify(linked)});
+  expect((await financialRow("items",item)).body).toMatchObject({quantity:20000,value:6000});
+  expect((await financialRow("moves",otherKey)).body?.origin).toBe("Consumo");
 });

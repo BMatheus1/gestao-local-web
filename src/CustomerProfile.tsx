@@ -154,10 +154,10 @@ export default function CustomerProfile({
               {r.body?.name ??
                 ((r.body?.amount ?? 0) < 0 ? "Estorno" : "Recebimento")}
               <small>
-                {r.body?.status} {r.body?.lines?.map((l) => l.name).join(", ")}
+                {r.body?.kind === "bookingCredit" ? "Crédito da cliente" : r.body?.status} {r.body?.lines?.map((l) => l.name).join(", ")}
               </small>
             </span>
-            <b>{money(r.body?.amount ?? 0)}</b>
+            <b>{money((r.body?.kind === "bookingCredit" ? r.body.paid : r.body?.amount) ?? 0)}</b>
             {editable && r.collection !== "entries" && (
               <Link
                 to={

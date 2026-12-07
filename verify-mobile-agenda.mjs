@@ -133,7 +133,7 @@ export async function reviewAgenda(page,base,shots) {
   await expect(root.locator(".ma-event")).toHaveCount(0);
   await create("08:00");
   await button("Excluir registro incorreto",detail).click();
-  await button("Excluir registro",page.getByRole("dialog",{name:"Excluir registro incorreto",exact:true})).click();
+  await button("Confirmar exclusão",page.getByRole("dialog",{name:"Excluir registro incorreto",exact:true})).click();
   await expect(root.locator(".ma-event")).toHaveCount(0);
   await create("08:30");
   await button("Concluir atendimento",detail).click();

@@ -6,7 +6,7 @@ import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { join, dirname, basename } from "node:path";
 import { once } from "node:events";
 import { randomUUID } from "node:crypto";
-const port = process.env.GL_COMMERCIAL_REVIEW ? 46386 : process.env.GL_ACCESS_REVIEW ? 46385 : process.env.GL_MOBILE_AGENDA_REVIEW ? 46384 : 46383,
+const port = process.env.GL_FORMS_REVIEW ? 46387 : process.env.GL_COMMERCIAL_REVIEW ? 46386 : process.env.GL_ACCESS_REVIEW ? 46385 : process.env.GL_MOBILE_AGENDA_REVIEW ? 46384 : 46383,
   base = "http://127.0.0.1:" + port;
 const temp = realpathSync(tmpdir()),
   output = mkdtempSync(join(temp, "gestao-local-cloud-test-"));
@@ -197,6 +197,15 @@ try {
   if (process.env.GL_MOBILE_AGENDA_REVIEW) {
     const { seedAgenda } = await import("./verify-mobile-agenda.mjs");
     seedAgenda(rows[1]);
+  }
+  if(process.env.GL_FORMS_REVIEW){
+    const id=randomUUID(),item=randomUUID();
+    const add=(collection,key,body)=>rows[1].push({collection,id:key,body,revision:rows[1].length+1});
+    add("bookings",id,{name:"Atendimento com sinal",client:commercialClient,date,start:date+"T14:30",duration:30,status:"Concluído",amount:6500,paid:3000,materialCost:400});
+    add("entries",randomUUID(),{source:"bookings",origin:id,date,amount:3000,method:"Pix"});
+    add("items",item,{name:"Material de teste",quantity:4000,value:1600});
+    add("moves",randomUUID(),{origin:id,item,date,quantity:-1000,cost:400});
+    add("bookings",randomUUID(),{name:"Saldo legado de teste",client:commercialClient,date,status:"Concluído",amount:1800,paid:800});
   }
   const commercialDb=commercialClient?await (await import("./verify-commercial-db.mjs")).commercialDatabase(ids,workspaces,rows):undefined;
   await ctx.routeWebSocket("**/realtime/**", (socket) => {
@@ -418,7 +427,7 @@ try {
   await page.getByText("Sair da conta").click();
   noAccess = false;
   await page.goto(base);
-  if(commercialClient && process.env.GL_CASH_REVIEW){await (await import("./verify-financial.mjs")).reviewFinance(page,base,shots,rows[1][0].id);} else if(commercialClient){await (await import("./verify-commercial.mjs")).reviewCommercial(page,base,shots,commercialClient);} else if (process.env.GL_ACCESS_REVIEW) {
+  if(commercialClient && process.env.GL_FORMS_REVIEW){await (await import("./verify-forms.mjs")).reviewForms(page,base,shots,rows[1]);} else if(commercialClient && process.env.GL_CASH_REVIEW){await (await import("./verify-financial.mjs")).reviewFinance(page,base,shots,rows[1][0].id);} else if(commercialClient){await (await import("./verify-commercial.mjs")).reviewCommercial(page,base,shots,commercialClient);} else if (process.env.GL_ACCESS_REVIEW) {
     const {reviewAccess}=await import("./verify-access-hours.mjs");
     await reviewAccess({page,ctx,base,shots,build,rows:rows[1],workspace:workspaces[1],user:ids[1]});
   } else for (const [i, email] of ["a@example.test", "b@example.test"].entries()) {
@@ -818,7 +827,7 @@ try {
       await confirmCancel.getByRole("button",{name:"Confirmar desmarcação"}).click();
       await expect(appointment.locator(".badge-line")).toContainText("Cancelado");
       await appointment.getByRole("button",{name:"Excluir registro incorreto"}).click();
-      await page.getByRole("button",{name:"Excluir registro",exact:true}).click();
+      await page.getByRole("button",{name:"Confirmar exclusão",exact:true}).click();
       await expect(destination.locator(".calendar-event").filter({hasText:"Ana de teste"})).toHaveCount(0);
       await page.goto(base + "/financeiro");
       await page.getByRole("button", { name: "Saldo acumulado", exact: true }).click();

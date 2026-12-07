@@ -42,7 +42,6 @@ export function cloudReport(
       within(b.start ?? b.date)
     ) {
       revenue += b.amount ?? 0;
-      cost += b.materialCost ?? 0;
     }
     if (
       collection === "bills" &&
@@ -52,7 +51,8 @@ export function cloudReport(
       within(b.date ?? b.due)
     )
       expenses += b.amount ?? 0;
-    if(collection==="bookings" && b.contractId && b.status!=="Concluído" && within(b.start??b.date))cost+=b.materialCost??0;
+    if (collection === "bookings" && within(b.materialDate ?? b.start ?? b.date)) cost += b.materialCost ?? 0;
+    if (collection === "register" && b.kind === "materialCorrection" && within(b.date)) cost += b.cost ?? 0;
     if (collection === "moves" && within(b.date)) cost += b.purchaseVariance ?? 0;
     if (collection === "entries" && within(b.date))
       flow += cashDirection(b.source) * (b.amount ?? 0);

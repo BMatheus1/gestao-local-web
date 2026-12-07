@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Trash2, type LucideIcon } from "lucide-react";
-import { PickerDialog } from "./ValuePicker";
 import { Button } from "./ui/button";
+import FormActions from "./FormActions";
+import WorkPanel from "./WorkPanel";
 
 export function ConfirmAction({
   title,
@@ -18,46 +19,48 @@ export function ConfirmAction({
   triggerLabel?: string;
   icon?: LucideIcon;
 }) {
-  const [busy, setBusy] = useState(false),
-    [error, setError] = useState("");
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const close = () => setOpen(false);
   return (
-    <PickerDialog
-      title={title}
-      trigger={(open) => (
-        <Button
-          size={triggerLabel ? "md" : "icon"}
-          variant="destructive"
-          type="button"
-          aria-label={title}
+    <>
+      <Button
+        type="button"
+        size={triggerLabel ? "md" : "icon"}
+        variant="destructive"
+        aria-label={title}
+        title={title}
+        onClick={() => {
+          setError("");
+          setOpen(true);
+        }}
+      >
+        <Icon size={17} />
+        {triggerLabel}
+      </Button>
+      {open && (
+        <WorkPanel
           title={title}
-          onClick={() => {
-            setError("");
-            open();
-          }}
+          compact
+          icon={<Icon size={19} />}
+          open
+          close={close}
         >
-          <Icon size={17} />
-          {triggerLabel}
-        </Button>
-      )}
-    >
-      {(close) => (
-        <>
-          <p className="confirmation-text">{description}</p>
-          <div className="dialog-actions">
-            <Button
-              variant="outline"
-              type="button"
-              disabled={busy}
-              onClick={close}
-            >
-              Voltar
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
-              disabled={busy}
-              aria-busy={busy}
-              onClick={async () => {
+          <div className="confirmation-content">
+            <p className="form-impact">{description}</p>
+            {error && <p role="alert">{error}</p>}
+            <FormActions
+              back={close}
+              busy={busy}
+              danger
+              submit={
+                confirmLabel.startsWith("Excluir")
+                  ? "Confirmar exclusão"
+                  : confirmLabel
+              }
+              onConfirm={async () => {
+                if (busy) return;
                 setBusy(true);
                 try {
                   await action();
@@ -68,13 +71,10 @@ export function ConfirmAction({
                   setBusy(false);
                 }
               }}
-            >
-              {busy ? "Aguarde…" : confirmLabel}
-            </Button>
+            />
           </div>
-          <p role="alert">{error}</p>
-        </>
+        </WorkPanel>
       )}
-    </PickerDialog>
+    </>
   );
 }

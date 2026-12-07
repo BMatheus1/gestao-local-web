@@ -1,3 +1,4 @@
+import CompletedBooking from "./CompletedBooking";
 import CashCorrection, { PaymentDate, PaymentFields } from "./CashCorrection";
 import { businessToday, initialHours, outsideHours, hoursLabel } from "./opening-hours";
 import { ReceiptText } from "lucide-react";
@@ -155,6 +156,7 @@ export default function CloudFinance({
     if(key==="client")return linked?.clientName||records.find(r=>r.collection==="names"&&r.id===linked?.client)?.body?.name||"";
     if(key==="method")return b.method||"";
     if(key==="type")return (b.amount??0)*(["bills","retirada","prolabore"].includes(source)?-1:1)<0?"Saída":"Entrada";
+    if (linked?.kind==="bookingCredit") return "Crédito da cliente";
     return ({bookings:"Atendimento",sales:"Venda ou contrato",bills:"Conta a pagar",aporte:"Aporte",retirada:"Retirada",prolabore:"Pró-labore"} as Record<string,string>)[source]||source;
   }
   function correction(entry:Entity, origin?:Entity) {
@@ -268,7 +270,8 @@ export default function CloudFinance({
         tabIndex={-1}
         key={r.collection + r.id}
       >
-        <strong>{r.body!.name}{r.collection === "sales" && (r.body?.status === "Cancelado" || r.body?.cancelled) && " · Cancelada"}</strong>
+        <strong>{r.body!.name}{r.collection === "sales" && r.body?.kind !== "bookingCredit" && (r.body?.status === "Cancelado" || r.body?.cancelled) && " · Cancelada"}</strong>
+        {r.body?.kind === "bookingCredit" && <p>Crédito disponível para devolução · {money(paid)}</p>}
         {r.collection === "bookings" && (
           <div className="badge-line">
             <span>{r.body?.status}</span>
@@ -328,6 +331,7 @@ export default function CloudFinance({
             <div><dt>{cancelled ? "Crédito disponível" : "Saldo restante"}</dt><dd>{money(cancelled ? paid : (r.body?.amount ?? 0) - paid)}</dd></div>
           </dl>
         )}
+        {booking && r.body?.status==="Concluído" && <CompletedBooking row={r} records={records} send={editable?enqueue:undefined}/>}
         {booking && editable && <div className="booking-actions">
           {activeBooking && <ConfirmAction icon={CalendarX2} title="Desmarcar atendimento" triggerLabel="Desmarcar atendimento" confirmLabel={mobileAgenda ? "Cancelar atendimento" : "Confirmar desmarcação"}
             description={`O horário será liberado e o atendimento ficará no histórico como cancelado. ${paid ? `O valor recebido de ${money(paid)} ficará como crédito. Para devolver, registre o estorno no atendimento.` : "A previsão de recebimento será retirada."}`}
@@ -365,7 +369,7 @@ export default function CloudFinance({
             ) : <p>Nenhuma movimentação registrada.</p>}
           </details>
         )}
-        {r.collection === "sales" && (
+        {r.collection === "sales" && r.body?.kind !== "bookingCredit" && (
           <dl className="module-facts">
             <div>
               <dt>Custo histórico após devoluções</dt>
@@ -388,7 +392,7 @@ export default function CloudFinance({
             </div>
           </dl>
         )}
-        {!booking && <p>
+        {!booking && r.body?.kind !== "bookingCredit" && <p>
           {r.body?.start &&
             new Date(r.body.start).toLocaleString("pt-BR", {
               dateStyle: "short",
@@ -498,7 +502,7 @@ export default function CloudFinance({
                   </form>
                 </details>
               )}
-              {r.collection === "sales" && !r.body?.contract && (
+              {r.collection === "sales" && r.body?.kind !== "bookingCredit" && !r.body?.contract && (
                 <form
                   onSubmit={async (e) => {
                     e.preventDefault();
@@ -647,7 +651,7 @@ export default function CloudFinance({
                     </form>
                   </details>
                 )}
-              {r.collection === "bookings" && (!cancelled || !paid) && (
+              {r.collection === "bookings" && r.body?.status!=="Concluído" && (!cancelled || !paid) && (
                 <details><summary><Pencil size={17}/>Valor e arquivamento</summary><form
                   onSubmit={async (e) => {
                     e.preventDefault();
@@ -1217,9 +1221,9 @@ export default function CloudFinance({
           {i<2?<input type="date" value={cashFilters[key]??""} onChange={e=>filterCash(key,e.target.value)}/>:<select value={cashFilters[key]??""} onChange={e=>filterCash(key,e.target.value)}><option value="">Todos</option>
           {Array.from(new Set(movements.map(m=>cashField(m,key)).filter(Boolean))).sort().map(v=><option key={v}>{v}</option>)}</select>}</label>)}</div></details>
           <details><summary>Histórico de correções</summary>
-            {records.filter(r=>r.collection==="audit" && ["entryEdit","entryDelete","expenseEdit","expenseDelete"].includes(r.body?.action??"")).sort((a,b)=>b.revision-a.revision).map(r=>{
+            {records.filter(r=>r.collection==="audit" && ["entryEdit","entryDelete","expenseEdit","expenseDelete","completedEdit","completedDelete","completedReopen","completedReconcile"].includes(r.body?.action??"")).sort((a,b)=>b.revision-a.revision).map(r=>{
               const b=r.body!;
-              return <p key={r.id}><strong>{b.action?.endsWith("Delete")?"Exclusão":"Edição"} · {b.before?.name || chargeIndex.get(b.source+":"+b.origin)?.body?.name || b.source}</strong><br/>
+              return <p key={r.id}><strong>{b.action?.endsWith("Delete")?"Exclusão":b.action==="completedReopen"?"Reabertura":"Edição"} · {b.before?.name || b.name || chargeIndex.get(b.source+":"+b.origin)?.body?.name || b.source}</strong><br/>
                 {money(b.before?.amount??0)} em {b.before?.date?.split("-").reverse().join("/")} → {b.after?money(b.after.amount??0)+" em "+b.after.date?.split("-").reverse().join("/"):"Excluído"}
                 {b.at && " · "+new Date(b.at).toLocaleString("pt-BR")}{b.reason && " · "+b.reason}</p>;
             })}
@@ -1250,16 +1254,16 @@ export default function CloudFinance({
           .filter((r) => matches(r.body?.name) && (page !== "/financeiro" || !category || r.body?.category === category))
           .filter(
             (r) =>
-              (page === "/financeiro" && (financeView === "contas" || (financeView === "receber" && r.collection !== "bills") || (financeView === "pagar" && r.collection === "bills"))) ||
+              (page === "/financeiro" && (financeView === "contas" || (financeView === "receber" && r.collection !== "bills" && r.body?.kind !== "bookingCredit") || (financeView === "pagar" && (r.collection === "bills" || r.body?.kind === "bookingCredit")))) ||
               (page === "/agenda" && (!mobileAgenda || showHistory) && r.collection === "bookings") ||
-              (page === "/vendas" && r.collection === "sales"),
+              (page === "/vendas" && r.collection === "sales" && r.body?.kind!=="bookingCredit"),
           )
           .filter(
             (r) =>
               page !== "/financeiro" ||
               financeView !== "contas" || accountFilter === "all" ||
-              (accountFilter === "pay" && r.collection === "bills") ||
-              (accountFilter === "receive" && r.collection !== "bills") ||
+              (accountFilter === "pay" && (r.collection === "bills" || r.body?.kind === "bookingCredit")) ||
+              (accountFilter === "receive" && r.collection !== "bills" && r.body?.kind !== "bookingCredit") ||
               (accountFilter === "due" &&
                 !["Cancelado", "Arquivado"].includes(r.body?.status ?? "") &&
                 Boolean(
@@ -1287,9 +1291,9 @@ export default function CloudFinance({
               </button>
             ) : (
               <button key={r.collection + r.id} type="button" className="appointment-row secondary ledger-row" onClick={() => setRecordId(r.collection + ":" + r.id)}>
-                <span><strong>{r.body?.name}{(r.body?.cancelled || r.body?.status === "Cancelado") && " · Cancelada"}</strong>
-                  <small>{[r.body?.category, r.body?.date?.slice(0,10).split("-").reverse().join("/"), (r.body?.paid ?? 0) >= (r.body?.amount ?? 0) ? "Quitado" : "Em aberto"].filter(Boolean).join(" · ")}</small></span>
-                <b>{money(r.body?.amount ?? 0)}</b><ChevronRight size={17} />
+                <span><strong>{r.body?.name}{r.body?.kind !== "bookingCredit" && (r.body?.cancelled || r.body?.status === "Cancelado") && " · Cancelada"}</strong>
+                  <small>{[r.body?.category, r.body?.date?.slice(0,10).split("-").reverse().join("/"), r.body?.kind === "bookingCredit" ? "Crédito da cliente" : (r.body?.paid ?? 0) >= (r.body?.amount ?? 0) ? "Quitado" : "Em aberto"].filter(Boolean).join(" · ")}</small></span>
+                <b>{money((r.body?.kind === "bookingCredit" ? r.body.paid : r.body?.amount) ?? 0)}</b><ChevronRight size={17} />
               </button>
             ),
           )}

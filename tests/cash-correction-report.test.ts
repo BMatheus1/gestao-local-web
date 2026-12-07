@@ -37,3 +37,16 @@ it("exporta o caixa corrigido e conserva a competência e o vencimento",async()=
     else expect(await file.text()).toMatch(/120,00/);
   }
 });
+
+it("mantém o crédito e o custo físico sem faturamento ou cobrança da sessão excluída",()=>{
+  const records:Entity[]=[
+    {collection:"bookings",id:"sessao",revision:7,body:null},
+    {collection:"sales",id:"credito",revision:5,body:{kind:"bookingCredit",status:"Cancelado",amount:0,paid:3500,date:"2020-03-04"}},
+    {collection:"entries",id:"pix",revision:6,body:{source:"sales",origin:"credito",amount:3500,date:"2020-01-30"}},
+    {collection:"register",id:"materials:op",revision:8,body:{kind:"materialCorrection",cost:1500,date:"2020-02-03"}}
+  ];
+  const jan=cloudReport(records,"2020-01-01","2020-01-31",3500), feb=cloudReport(records,"2020-02-01","2020-02-29",3500);
+  expect(jan.flow).toBe(3500);expect(feb.flow).toBe(0);expect(feb.revenue).toBe(0);
+  expect(feb.rows).toContainEqual(["Custo histórico no período",money(1500)]);
+  expect(feb.obligations).toHaveLength(1);expect(feb.obligations[0]).toMatchObject({kind:"Crédito",amount:-3500});
+});
