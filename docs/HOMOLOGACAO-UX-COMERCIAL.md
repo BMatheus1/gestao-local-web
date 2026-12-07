@@ -23,6 +23,8 @@ O roteiro abriu 30 formulários em 12 combinações, gerando 360 capturas. As ve
 
 ## Ambiente e reprodução
 
+A suíte completa passou com 89 testes em 26 arquivos. O TypeScript e o build de produção passaram. No navegador também foram verificadas a expiração da sessão offline, a troca de estabelecimento e a atualização da PWA entre dois builds. O teste de edição encadeada salvou 25 ml na ficha, alterou o preço do serviço para R$ 82,00 e, ao reabrir, confirmou o custo de R$ 2,50 para o material.
+
 O navegador foi o Microsoft Edge, controlado pelo Playwright. O SDK de autenticação usou usuários e respostas simulados. Os roteiros comerciais executaram os comandos no PostgreSQL local via PGlite com as migrations do projeto, inclusive permissões, revisões e recibos de idempotência. O roteiro de agenda mobile também usou um adaptador de sincronização simulado. Os dados de exemplo ficam nos testes. A versão anterior foi capturada diretamente do commit de base. Os três arquivos WebP mencionados no briefing não acompanharam o TXT disponível nesta rodada.
 
 | Verificação | Execução |
