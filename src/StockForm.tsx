@@ -100,7 +100,7 @@ export function StockForm({ operation, item, records, catalog, segment, resale, 
       <label className="wide">Nome do produto ou material<input required name="name" maxLength={120} defaultValue={b?.name} list="stock-name-options" autoComplete="off"/></label>
       <datalist id="stock-name-options">{practiceSuggestions(segment,"item",current.map(r=>r.body?.name??"")).map(n=><option key={n} value={n}/>)}</datalist>
       <label>Categoria<input name="category" maxLength={80} list="stock-categories" defaultValue={b?.category}/></label>
-      <datalist id="stock-categories">{categoryOptions([...(catalog?.items??[]),...current.map(r=>r.body?.category)]).map(x=><option key={x} value={x}/>)}</datalist>
+      <datalist id="stock-categories">{categoryOptions(catalog?.items ?? current.map(r=>r.body?.category)).map(x=><option key={x} value={x}/>)}</datalist>
       <label>Marca (opcional)<input name="brand" maxLength={100} defaultValue={b?.brand}/></label>
       <label>Unidade de medida<input required maxLength={16} list="stock-units" value={unit} onChange={e=>setUnit(e.target.value)}/></label>
       <datalist id="stock-units">{allowedUnits.map(u=><option key={u} value={u}/>)}</datalist>
