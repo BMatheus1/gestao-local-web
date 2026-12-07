@@ -280,7 +280,7 @@ export default function CloudDirectory({
       await db.enqueue({
         collection: "names",
         id: base?.id ?? crypto.randomUUID(),
-        revision: base?.revision ?? 0,
+        revision,
         body: {
           name,
           kind: kind === "service" ? "service" : "client",

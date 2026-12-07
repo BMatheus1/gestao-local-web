@@ -12,7 +12,7 @@ export async function commercialDatabase(users,workspaces,fixtures){
  await db.query("insert into gl_membership values($1,$2,$3)",[w,users[i],i?"owner":"reader"]);
  for(const r of fixtures[i])await db.query("insert into gl_record(workspace,collection,id,body,revision) values($1,$2,$3,$4,$5)",[w,r.collection,r.id,r.body,r.revision]);
  }
- const allowed=new Set(["gl_edit","gl_correct_finance","gl_finance","gl_offer","gl_purchase_return","gl_loyalty","gl_booking_record","gl_reschedule","gl_notification_save"]);
+ const allowed=new Set(["gl_edit","gl_correct_finance","gl_finance","gl_offer","gl_purchase_return","gl_loyalty","gl_booking_record","gl_reschedule","gl_notification_save","gl_stock"]);
  return async function respond(route,url,active){
  const endpoint=url.pathname.split("/").at(-1);
  if(!["gl_record","gl_notification_state"].includes(endpoint)&&!allowed.has(endpoint))return false;

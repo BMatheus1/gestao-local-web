@@ -6,7 +6,7 @@ import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { join, dirname, basename } from "node:path";
 import { once } from "node:events";
 import { randomUUID } from "node:crypto";
-const port = process.env.GL_FORMS_REVIEW ? 46387 : process.env.GL_COMMERCIAL_REVIEW ? 46386 : process.env.GL_ACCESS_REVIEW ? 46385 : process.env.GL_MOBILE_AGENDA_REVIEW ? 46384 : 46383,
+const port = process.env.GL_UX_REVIEW ? ({ base:46388, global:46389, directory:46390, stock:46391, week:46392 }[process.env.GL_UX_REVIEW] ?? 46393) : process.env.GL_FORMS_REVIEW ? 46387 : process.env.GL_COMMERCIAL_REVIEW ? 46386 : process.env.GL_ACCESS_REVIEW ? 46385 : process.env.GL_MOBILE_AGENDA_REVIEW ? 46384 : 46383,
   base = "http://127.0.0.1:" + port;
 const temp = realpathSync(tmpdir()),
   output = mkdtempSync(join(temp, "gestao-local-cloud-test-"));
@@ -194,6 +194,11 @@ try {
     );
   }
   const commercialClient=process.env.GL_COMMERCIAL_REVIEW?(await import("./verify-commercial.mjs")).commercialFixtures(rows[1],date,workspaces[1]):undefined;
+  if (process.env.GL_UX_REVIEW) {
+    const scope = process.env.GL_UX_REVIEW;
+    if (["week","all"].includes(scope)) (await import("./verify-ux-agenda.mjs")).seedWeek(rows[1]);
+    if (["directory","all"].includes(scope)) (await import("./verify-ux-directory.mjs")).seedDirectory(rows[1],date);
+  }
   if (process.env.GL_MOBILE_AGENDA_REVIEW) {
     const { seedAgenda } = await import("./verify-mobile-agenda.mjs");
     seedAgenda(rows[1]);
@@ -427,7 +432,9 @@ try {
   await page.getByText("Sair da conta").click();
   noAccess = false;
   await page.goto(base);
-  if(commercialClient && process.env.GL_FORMS_REVIEW){await (await import("./verify-forms.mjs")).reviewForms(page,base,shots,rows[1]);} else if(commercialClient && process.env.GL_CASH_REVIEW){await (await import("./verify-financial.mjs")).reviewFinance(page,base,shots,rows[1][0].id);} else if(commercialClient){await (await import("./verify-commercial.mjs")).reviewCommercial(page,base,shots,commercialClient);} else if (process.env.GL_ACCESS_REVIEW) {
+  if (commercialClient && process.env.GL_UX_REVIEW) {
+    await (await import("./verify-ux.mjs")).reviewUx(page,base,shots,rows[1],process.env.GL_UX_REVIEW);
+  } else if(commercialClient && process.env.GL_FORMS_REVIEW){await (await import("./verify-forms.mjs")).reviewForms(page,base,shots,rows[1]);} else if(commercialClient && process.env.GL_CASH_REVIEW){await (await import("./verify-financial.mjs")).reviewFinance(page,base,shots,rows[1][0].id);} else if(commercialClient){await (await import("./verify-commercial.mjs")).reviewCommercial(page,base,shots,commercialClient);} else if (process.env.GL_ACCESS_REVIEW) {
     const {reviewAccess}=await import("./verify-access-hours.mjs");
     await reviewAccess({page,ctx,base,shots,build,rows:rows[1],workspace:workspaces[1],user:ids[1]});
   } else for (const [i, email] of ["a@example.test", "b@example.test"].entries()) {
@@ -679,17 +686,9 @@ try {
       ).toBeVisible();
       await page.getByRole("button", { name: "Mais", exact: true }).click();
       await page.getByRole("link", { name: "Estoque", exact: true }).click();
-      await page.getByRole("button", { name: "Novo produto", exact: true }).click();
-      await page
-        .getByRole("button", { name: "Produto ou material", exact: true })
-        .click();
-      await page
-        .getByRole("searchbox", { name: "Pesquisar produto ou material" })
-        .fill("sérum");
-      await expect(
-        page.getByRole("button", { name: "Sérum", exact: true }),
-      ).toBeVisible();
-      await page.getByRole("button", { name: "Fechar seletor" }).click();
+      await page.getByRole("button", { name: "Novo produto ou material", exact: true }).click();
+      await page.getByLabel("Nome do produto ou material").fill("sérum");
+      await expect(page.locator('#stock-name-options option[value="Sérum"]')).toHaveCount(1);
       await page.getByRole("button", { name: "Fechar formulário" }).click();
       await page.getByRole("link", { name: "Clientes", exact: true }).click();
       await page
@@ -703,7 +702,7 @@ try {
         page.getByText("Cliente revisado", { exact: true }),
       ).toBeVisible();
       await page
-        .getByRole("button", { name: "Arquivar Cliente revisado", exact: true })
+        .getByRole("button", { name: "Excluir Cliente revisado", exact: true })
         .click();
       await page
         .getByRole("dialog")
@@ -713,11 +712,11 @@ try {
         page.getByText("Cliente revisado", { exact: true }),
       ).toBeVisible();
       await page
-        .getByRole("button", { name: "Arquivar Cliente revisado", exact: true })
+        .getByRole("button", { name: "Excluir Cliente revisado", exact: true })
         .click();
       await page
         .getByRole("dialog")
-        .getByRole("button", { name: "Arquivar", exact: true })
+        .getByRole("button", { name: "Confirmar exclusão", exact: true })
         .click();
       await expect(
         page.getByText("Cliente revisado", { exact: true }),
@@ -726,13 +725,13 @@ try {
       await page.getByRole("link", { name: "Serviços", exact: true }).click();
       await page
         .getByRole("button", {
-          name: "Arquivar Atendimento personalizado",
+          name: "Excluir Atendimento personalizado",
           exact: true,
         })
         .click();
       await page
         .getByRole("dialog")
-        .getByRole("button", { name: "Arquivar", exact: true })
+        .getByRole("button", { name: "Confirmar exclusão", exact: true })
         .click();
       await expect(page.getByText("Atendimento personalizado", { exact: true })).toHaveCount(0);
       await page.getByRole("link", { name: "Agenda", exact: true }).click();
@@ -784,7 +783,7 @@ try {
           path: join(shots, "agenda-semanal-desktop.png"),
           animations: "disabled",
         });
-      await page.locator(".calendar-event").filter({hasText:"Marina de teste"}).first().click();
+      await page.locator(".week-event").filter({hasText:"Marina de teste"}).first().click();
       const appointment = page.getByRole("dialog", {
         name: "Detalhes do atendimento",
       });
@@ -861,7 +860,7 @@ try {
         ["clientes", "Clientes"],
         ["servicos", "Serviços"],
         ["estoque", "Estoque"],
-        ["vendas", "Vendas"],
+        ["vendas", "Vendas de produtos"],
         ["configuracoes", "Configurações"],
       ]) {
         await page.goto(base + "/" + path);

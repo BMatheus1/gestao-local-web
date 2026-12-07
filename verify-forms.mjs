@@ -8,7 +8,10 @@ const sizes = [
   [390, 844],
   [430, 932],
   [768, 900],
+  [844, 390],
+  [1024, 600],
   [1024, 768],
+  [1280, 720],
   [1366, 768],
   [1440, 900],
   [1920, 1080],
@@ -117,7 +120,7 @@ export async function reviewForms(page, base, shots, rows) {
           if (el.tagName === "DIALOG") el.scrollTop = 0;
           else el.scrollIntoView({ block: "start" });
         });
-        const file = name + "-" + width + ".png";
+        const file = name + "-" + width + (height === 600 ? "-600" : "") + ".png";
         await page.screenshot({
           path: join(shots, file),
           animations: "disabled",
@@ -172,8 +175,8 @@ export async function reviewForms(page, base, shots, rows) {
   await form("cliente", "/clientes?novo=1");
   await form("servico", "/servicos?novo=1");
   await form("despesa", "/financeiro?novo=1");
-  await form("compra", "/estoque", () =>
-    page.getByRole("button", { name: "Registrar compra", exact: true }).click(),
+  await form("compra", "/estoque?novo=1", () =>
+    page.getByLabel("Registrar também como despesa").check(),
   );
   await form("venda", "/vendas?novo=1");
   for (const [type, label] of [
