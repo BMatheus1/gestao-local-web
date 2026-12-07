@@ -1,3 +1,4 @@
+import { materialCost } from "./service-recipe";
 import { useState } from "react";
 import { Calculator } from "lucide-react";
 import { cents, money } from "./domain";
@@ -6,13 +7,14 @@ import { ValuePicker } from "./components/ValuePicker";
 import type { Entity } from "./cloud-sync";
 export default function CloudCalculator({
   records,
-  apply,
+  apply, initialService = "",
 }: {
   records: Entity[];
+  initialService?: string;
   apply?: (e: Entity) => Promise<void>;
 }) {
-  const [advanced, mode] = useState(false),
-    [service, select] = useState(""),
+  const [advanced, mode] = useState(!!initialService),
+    [service, select] = useState(initialService),
     [fields, set] = useState<Record<string, string>>({ margin: "40" }),
     [message, say] = useState("");
   const selected = records.find(
@@ -48,15 +50,9 @@ export default function CloudCalculator({
         const item = records.find(
           (r) => r.collection === "items" && r.id === line.item,
         )?.body;
-        if (!item?.quantity || item.value === undefined)
-          throw Error(
-            "Confira o estoque dos materiais da ficha para calcular o custo.",
-          );
-        recipe += Number(
-          (BigInt(item.value) * BigInt(line.quantity) +
-            BigInt(Math.floor(item.quantity / 2))) /
-            BigInt(item.quantity),
-        );
+        const cost = materialCost(line.quantity, item);
+        if (cost === undefined) throw Error("Confira o estoque dos materiais da ficha para calcular o custo.");
+        recipe += cost;
       }
     materials = recipe + num("materials");
     const duration = Number(fields.duration ?? sv?.duration ?? 60);
@@ -85,7 +81,7 @@ export default function CloudCalculator({
     warning = err instanceof Error ? err.message : "Revise os valores.";
   }
   return (
-    <details className="commercial-panel">
+    <details className="commercial-panel" open={initialService ? true : undefined}>
       <summary>
         <Calculator size={17} />
         Calculadora de preços
@@ -105,10 +101,11 @@ export default function CloudCalculator({
       <ValuePicker
         label="Simular serviço ou oferta"
         name="simular"
+        defaultValue={initialService}
         options={records
           .filter(
             (r) =>
-              r.body?.kind === "offer" ||
+              (r.body?.kind === "offer" && r.body.state === "active") ||
               (r.collection === "names" && r.body?.kind === "service"),
           )
           .map((r) => ({ value: r.id, label: r.body!.name! }))}
