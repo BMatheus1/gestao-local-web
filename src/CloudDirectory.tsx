@@ -259,7 +259,7 @@ export default function CloudDirectory({
                 preferences:field("preferences"), returnDate:field("returnDate"),contactAllowed:f.has("contactAllowed"),
                 phone: field("phone"),
                 email: field("email"),
-                origin: field("origin"),
+                ...(base?.body?.origin !== undefined ? { origin: base.body.origin } : {}),
                 notes: field("notes"),
               }),
         },
@@ -408,7 +408,7 @@ export default function CloudDirectory({
       {editable && directory && !offerTab && (
         <WorkPanel title={edit ? "Editar " + entryName : "Novo " + entryName} open={entryOpen} close={entryOpen ? closeEntry : () => {}}>
         <form
-          className="directory-form"
+          className={kind === "client" ? "directory-form client-directory-form" : "directory-form"}
           key={page + (edit?.id ?? "novo") + formVersion}
           onSubmit={save}
         >
@@ -496,7 +496,7 @@ export default function CloudDirectory({
                   </label>
                 </div>
               ) : (
-                <div className="field-grid">
+                <div className="field-grid client-contact-fields">
                   <label>
                     Telefone
                     <input
@@ -515,38 +515,42 @@ export default function CloudDirectory({
                       defaultValue={edit?.body?.email}
                     />
                   </label>
-                  <label>
-                    Origem
-                    <input
-                      name="origin"
-                      maxLength={120}
-                      list="customer-origins"
-                      defaultValue={edit?.body?.origin}
-                    />
-                  </label>
-                  <details><summary>Preferências e lembretes</summary>
-                    <div className="field-grid">{(["Day","Month","Year"] as const).map((part,i)=><label key={part}>{["Dia do aniversário","Mês","Ano (opcional)"][i]}<input name={"birth"+part} type="number" min={i===2?1000:1} max={[31,12,9999][i]} defaultValue={edit?.body?.birthday?.split("-").reverse()[i]}/></label>)}</div>
-                    <label>Preferências de atendimento<textarea name="preferences" maxLength={250} defaultValue={edit?.body?.preferences}/></label>
-                    <label>Retorno previsto<input type="date" name="returnDate" defaultValue={edit?.body?.returnDate}/></label>
-                    <label><input type="checkbox" name="contactAllowed" defaultChecked={edit?.body?.contactAllowed}/>Cliente aceita lembretes pelo WhatsApp</label>
-                  </details>
-                  <datalist id="customer-origins">
-                    {[
-                      "Indicação",
-                      "Instagram",
-                      "WhatsApp",
-                      "Google",
-                      "Facebook",
-                      "TikTok",
-                      "Atendimento presencial",
-                      "Cliente recorrente",
-                    ].map((v) => (
-                      <option key={v} value={v} />
-                    ))}
-                  </datalist>
                 </div>
               )}
             </div>
+            {kind === "client" && (
+              <details className="optional-fields client-preferences">
+                <summary>Preferências e lembretes</summary>
+                <div className="client-preference-fields">
+                  <div className="field-grid client-birthday-fields">
+                    {(["Day", "Month", "Year"] as const).map((part, index) => (
+                      <label key={part}>
+                        {["Dia do aniversário", "Mês", "Ano (opcional)"][index]}
+                        <input
+                          name={"birth" + part}
+                          type="number"
+                          min={index === 2 ? 1000 : 1}
+                          max={[31, 12, 9999][index]}
+                          defaultValue={edit?.body?.birthday?.split("-").reverse()[index]}
+                        />
+                      </label>
+                    ))}
+                  </div>
+                  <label>
+                    Preferências de atendimento
+                    <textarea name="preferences" maxLength={250} defaultValue={edit?.body?.preferences} />
+                  </label>
+                  <label>
+                    Retorno previsto
+                    <input type="date" name="returnDate" defaultValue={edit?.body?.returnDate} />
+                  </label>
+                  <label className="client-reminder-consent">
+                    <input type="checkbox" name="contactAllowed" defaultChecked={edit?.body?.contactAllowed} />
+                    Cliente aceita lembretes pelo WhatsApp
+                  </label>
+                </div>
+              </details>
+            )}
             <details className="optional-fields"><summary><NotebookPen size={17}/>Observações</summary><label>Observações<textarea name="notes" maxLength={250} defaultValue={edit?.body?.notes} /></label></details>
             <button>Salvar cadastro</button>
           </fieldset>

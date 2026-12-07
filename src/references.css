@@ -201,6 +201,20 @@
 .app-shell .directory-form [role="status"]:empty { display: none; }
 .app-shell .directory-form .optional-fields { padding: .4rem .6rem; }
 .app-shell .directory-form .optional-fields summary { padding: .35rem 0; }
+.client-directory-form .client-contact-fields,
+.client-directory-form .client-birthday-fields { margin: 0; }
+.client-directory-form .client-birthday-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.client-preference-fields { display: grid; gap: .75rem; padding-block: .5rem .25rem; }
+.app-shell .client-reminder-consent {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  min-height: 44px;
+}
+@media (max-width: 480px) {
+  .client-directory-form .client-contact-fields { grid-template-columns: 1fr; }
+  .client-directory-form .client-birthday-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .app-shell .overview-chart-empty { min-height: 92px; }
 .app-shell .desktop-nav .sidebar-subnav { background: transparent; border: 0; box-shadow: none; margin: .1rem .45rem .2rem; padding: 0 0 0 .7rem; }
 .app-shell .sidebar-subnav summary { display: flex; justify-content: space-between; align-items: center; padding: .34rem .38rem; color: var(--muted); font-size: .76rem; }
