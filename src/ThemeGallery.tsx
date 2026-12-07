@@ -1,3 +1,4 @@
+import { sortedBy, sortedNames, searchKey } from "./sorting";
 import { useState } from "react";
 import { Check } from "lucide-react";
 import { themes, themeStyles, themeStyle, isDarkPreset } from "./themes";
@@ -11,11 +12,11 @@ export default function ThemeGallery({
   const [category, filter] = useState("Todos"),
     [mode, setMode] = useState("Todos"),
     [search, find] = useState("");
-  const palettes = themes.filter(
+  const palettes = sortedBy(themes, theme => theme.name).filter(
     (p) =>
       (category === "Todos" || category === p.style) &&
       (mode === "Todos" || (mode === "Escuros") === isDarkPreset(p)) &&
-      p.name.toLowerCase().includes(search.toLowerCase()),
+      searchKey(p.name).includes(searchKey(search)),
   );
   return (
     <section className="palette-gallery" aria-label="Galeria de temas">
@@ -31,7 +32,7 @@ export default function ThemeGallery({
         <label>
           Coleção
           <select value={category} onChange={(e) => filter(e.target.value)}>
-            {themeStyles.map((v) => (
+            {["Todos", ...sortedNames(themeStyles.filter(name => name !== "Todos"))].map((v) => (
               <option key={v}>{v}</option>
             ))}
           </select>

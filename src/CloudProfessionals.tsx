@@ -1,3 +1,4 @@
+import { sortedBy } from "./sorting";
 import { UsersRound } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { ConfirmAction } from "./components/ConfirmAction";
@@ -12,7 +13,7 @@ export function ProfessionalOptions({
 }) {
   return <>
     <option value="">Sem profissional</option>
-    {records.filter((r) => r.body?.state === "active" || r.id === current).map((r) => (
+    {sortedBy(records, row => row.body?.name ?? "").filter((r) => r.body?.state === "active" || r.id === current).map((r) => (
       <option value={r.id} key={r.id}>{r.body?.name}</option>
     ))}
   </>;
@@ -69,20 +70,19 @@ export default function CloudProfessionals({
       </form>
       <p role="status">{error}</p>
       <div>
-        {records.filter((r) => r.body?.state === "active").map((r) => (
+        {sortedBy(records, row => row.body?.name ?? "").filter((r) => r.body?.state === "active").map((r) => (
           <article className="finance-record" key={r.id}>
             <strong>{r.body?.name}</strong>
             <div className="actions">
               <button type="button" className="secondary" onClick={() => setEditing(r)}>Editar</button>
               <ConfirmAction
-                title={`Arquivar ${r.body?.name}`}
-                description="Os atendimentos anteriores mantêm o vínculo. Remarque os atendimentos ativos antes de arquivar."
-                action={() => save(r.body!.name ?? "", r, "archived")}
+                title={`Excluir ${r.body?.name}`}
+                description="Os atendimentos anteriores mantêm o vínculo. Remarque os atendimentos ativos antes de excluir."
+                action={() => enqueue({action:"catalogDelete",target:r.id,expected:r.revision})}
               />
             </div>
           </article>
         ))}
-        {records.filter(r => r.body?.state === "archived").map(r => <div className="record-row" key={r.id}><span>{r.body?.name} · Arquivado</span><button type="button" className="secondary" onClick={() => save(r.body?.name ?? "", r).catch(error => setError(String(error)))}>Reativar profissional</button></div>)}
       </div>
     </details>
   );

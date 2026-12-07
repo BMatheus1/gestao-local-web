@@ -1,3 +1,4 @@
+import { sortedNames } from "./sorting";
 const services: Record<string, string[]> = {
   "Salão de beleza": [
     "Corte feminino",
@@ -76,11 +77,11 @@ const services: Record<string, string[]> = {
   "Comércio de produtos": [],
   Outros: [],
 };
-export const segments = Object.keys(services);
+export const segments = sortedNames(Object.keys(services));
 export function serviceSuggestions(segment?: string) {
-  return services[segment ?? ""] ?? [];
+  return sortedNames(services[segment ?? ""] ?? []);
 }
-export const units = [
+export const units = sortedNames([
   "un",
   "par",
   "caixa",
@@ -90,8 +91,8 @@ export const units = [
   "kg",
   "ml",
   "l",
-];
-export const paymentMethods = [
+]);
+export const paymentMethods = sortedNames([
   "Pix",
   "Dinheiro",
   "Cartão de débito",
@@ -100,8 +101,8 @@ export const paymentMethods = [
   "Boleto",
   "Vale-presente",
   "Outros",
-];
-export const expenseCategories = [
+]);
+export const expenseCategories = sortedNames([
   "Aluguel",
   "Condomínio",
   "Energia elétrica",
@@ -132,4 +133,4 @@ export const expenseCategories = [
   "Identidade visual",
   "Divulgação",
   "Outros",
-];
+]);

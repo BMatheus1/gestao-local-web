@@ -211,3 +211,51 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.feature-help {
+  display: block;
+  color: var(--muted);
+  font-weight: 400;
+  line-height: 1.45;
+  margin-top: .25rem;
+}
+.register-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .625rem;
+  padding-block: .75rem;
+  border-bottom: 1px solid var(--line);
+}
+
+/* Shared rhythm for module filters and short query forms, including controls outside forms. */
+.app-shell :is(.query-toolbar, .catalogue-toolbar, .stock-filters, .calendar-filters, .report-filters) {
+  align-items: end;
+  column-gap: .75rem;
+  row-gap: .625rem;
+}
+.app-shell .query-toolbar {
+  display: grid;
+  grid-template-columns: minmax(12rem, 2fr) minmax(10rem, 1fr);
+}
+.app-shell .query-toolbar > label:only-child { grid-column: 1 / -1; }
+.app-shell :is(.query-toolbar, .calendar-filters, .report-filters) label {
+  min-width: 0;
+  display: grid;
+  gap: var(--field-gap);
+  margin: 0;
+}
+.app-shell :is(.query-toolbar, .calendar-filters, .report-filters) :is(input:not([type=checkbox]), select) {
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  margin: 0;
+  box-sizing: border-box;
+}
+.app-shell :is(.operation-toolbar, .query-toolbar) :is(button, a.secondary) { min-height: 44px; }
+@media (max-width: 600px) {
+  .app-shell .query-toolbar { grid-template-columns: minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-shell *, .access-page * { scroll-behavior: auto; animation-duration: .01ms; transition-duration: .01ms; }
+}

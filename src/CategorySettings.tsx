@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { sortedBy, sortedNames } from "./sorting";
 import { Tags, Pencil, Plus } from "lucide-react";
 import type { Entity, CloudCache } from "./cloud-sync";
 import { ConfirmAction } from "./components/ConfirmAction";
@@ -23,7 +24,7 @@ export function categoryOptions(values: (string | undefined)[]) {
     if (value?.trim() && !unique.has(normalize(value)))
       unique.set(normalize(value), value.trim());
   }
-  return [...unique.values()].sort((a, b) => a.localeCompare(b, "pt-BR"));
+  return sortedNames([...unique.values()]);
 }
 export default function CategorySettings({
   identity,
@@ -39,7 +40,7 @@ export default function CategorySettings({
     [draft, setDraft] = useState(""),
     [status, notify] = useState("");
   const catalog: CategoryCatalog = identity.body?.catalog ?? {};
-  const values = catalog[group] ?? [];
+  const values = sortedNames(catalog[group] ?? []);
   async function save(next: string[]) {
     if (!identity.body?.name)
       throw Error("Salve primeiro a identidade do estabelecimento.");
@@ -90,7 +91,7 @@ export default function CategorySettings({
             setDraft("");
           }}
         >
-          {Object.entries(groups).map(([key, label]) => (
+          {sortedBy(Object.entries(groups), entry => entry[1]).map(([key, label]) => (
             <option key={key} value={key}>
               {label}
             </option>
@@ -115,7 +116,7 @@ export default function CategorySettings({
                 <Pencil size={16} />
               </button>
               <ConfirmAction
-                title={"Arquivar categoria " + value}
+                title={"Excluir categoria " + value}
                 description="Remove a categoria das sugestões configuradas. Os lançamentos existentes mantêm a classificação que foi salva."
                 action={() => save(values.filter((v) => v !== value))}
               />

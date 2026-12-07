@@ -6,14 +6,15 @@ import WorkPanel from "./WorkPanel";
 
 export function ConfirmAction({
   title,
-  description,
+  description, blockedReason,
   action,
-  confirmLabel = "Arquivar",
+  confirmLabel = "Confirmar exclusão",
   triggerLabel,
   icon: Icon = Trash2,
 }: {
   title: string;
   description: string;
+  blockedReason?: string;
   action: () => Promise<void>;
   confirmLabel?: string;
   triggerLabel?: string;
@@ -48,9 +49,9 @@ export function ConfirmAction({
           close={close}
         >
           <div className="confirmation-content">
-            <p className="form-impact">{description}</p>
+            <p className="form-impact">{blockedReason || description}</p>
             {error && <p role="alert">{error}</p>}
-            <FormActions
+            {blockedReason ? <div className="dialog-actions"><Button type="button" variant="outline" onClick={close}>Voltar</Button></div> : <FormActions
               back={close}
               busy={busy}
               danger
@@ -71,7 +72,7 @@ export function ConfirmAction({
                   setBusy(false);
                 }
               }}
-            />
+            />}
           </div>
         </WorkPanel>
       )}

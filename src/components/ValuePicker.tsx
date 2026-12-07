@@ -1,3 +1,4 @@
+import { searchKey, sortedBy } from "../sorting";
 import { useId, useRef, useState, type ReactNode } from "react";
 import { Check, ChevronDown, Search, X } from "lucide-react";
 import { Button } from "./ui/button";
@@ -68,10 +69,8 @@ export function ValuePicker({
     onValueChange?.(next);
     document.getElementById(triggerId)?.closest("form")?.dispatchEvent(new Event("input",{bubbles:true}));
   }
-  const filtered = options.filter((option) =>
-    option.label
-      .toLocaleLowerCase("pt-BR")
-      .includes(query.trim().toLocaleLowerCase("pt-BR")),
+  const filtered = sortedBy(options, option => option.label).filter(option =>
+    searchKey(option.label).includes(searchKey(query)),
   );
   return (
     <div className="picker-field">

@@ -1,3 +1,4 @@
+import { sortedBy } from "./sorting";
 import { useEffect, useState } from "react";
 import { Award } from "lucide-react";
 import { cents, decimal, today } from "./domain";
@@ -235,7 +236,7 @@ export default function CloudLoyalty({ records, owner, send, client }: Props) {
               Informe os pontos por serviço. Para visitas e valor recebido,
               deixe em branco para incluir todos os serviços.
             </p>
-            {records
+            {sortedBy(records, row => row.body?.name ?? "")
               .filter((r) => r.body?.kind === "service")
               .map((r) => (
                 <label key={r.id}>
@@ -259,8 +260,8 @@ export default function CloudLoyalty({ records, owner, send, client }: Props) {
                 Sem seleção, todos os produtos são elegíveis. Descontos e
                 recebimentos são rateados entre os itens da venda.
               </p>
-              {records
-                .filter((r) => r.collection === "items" && r.body)
+              {sortedBy(records, row => row.body?.name ?? "")
+                .filter((r) => r.collection === "items" && r.body && r.body.state !== "archived")
                 .map((r) => (
                   <label key={r.id}>
                     <input

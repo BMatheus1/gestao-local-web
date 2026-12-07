@@ -5,6 +5,8 @@ import { Link } from "react-router-dom";
 import { Layers3, Package } from "lucide-react";
 import type { Entity, Command } from "./cloud-sync";
 import { cents, decimal, money, today } from "./domain";
+import { sortedBy } from "./sorting";
+import { ConfirmAction } from "./components/ConfirmAction";
 import { ValuePicker } from "./components/ValuePicker";
 
 type Send = (cmd: Command) => Promise<void>;
@@ -12,10 +14,14 @@ export type OfferType = "combo" | "package";
 const titles = { combo: "Combo", package: "Pacote" };
 export function Features({
   entry,
+  resale,
+  pending,
   owner,
   send,
 }: {
   entry?: Entity;
+  resale: boolean;
+  pending: boolean;
   owner: boolean;
   send: Send;
 }) {
@@ -32,7 +38,7 @@ export function Features({
             target: "features",
             expected: entry?.revision ?? 0,
             ...Object.fromEntries(
-              ["combo", "package", "loyalty"].map((k) => [
+              ["combo", "package", "loyalty", "resale"].map((k) => [
                 k,
                 data.has(k) ? "true" : "false",
               ]),
@@ -44,9 +50,10 @@ export function Features({
         }
       }}
     >
-      <fieldset disabled={!owner}>
+      <fieldset disabled={!owner || pending}>
         {(
           [
+            ["resale", "Revenda de produtos"],
             ["combo", "Combos"],
             ["package", "Pacotes de sessões"],
             ["loyalty", "Programa de fidelidade"],
@@ -56,9 +63,9 @@ export function Features({
             <input
               type="checkbox"
               name={k}
-              defaultChecked={entry?.body?.[k] ?? false}
+              defaultChecked={k === "resale" ? resale : entry?.body?.[k] ?? false}
             />
-            {label}
+            <span>{label}{k === "resale" && <small className="feature-help">Permite comercializar produtos, controlar vendas e acompanhar o estoque destinado à revenda.</small>}</span>
           </label>
         ))}
         {owner && <button>Salvar funcionalidades</button>}
@@ -225,7 +232,8 @@ export default function CloudOffers({
     [buy, setBuy] = useState<Entity>(),
     [query, search] = useState(""),
     [message, say] = useState("");
-  const services = records.filter(
+  const alphabetical = sortedBy(records, row => row.body?.name ?? "");
+  const services = alphabetical.filter(
     (r) => r.collection === "names" && r.body?.kind === "service",
   );
   const [selected, select] = useState<Record<string, number>>({}),
@@ -294,7 +302,7 @@ export default function CloudOffers({
           name: v("name"),
           notes: v("notes"),
           description: v("description"),
-          state: v("state"),
+          state: "active",
           discount: cents(discount),
           discountKind: mode,
           validDays: Number(v("validDays")),
@@ -311,11 +319,11 @@ export default function CloudOffers({
       lock(false);
     }
   }
-  const offers = records.filter(
+  const offers = alphabetical.filter(
     (r) =>
       r.collection === "register" &&
       r.body?.kind === "offer" &&
-      r.body.type === type,
+      r.body.type === type && r.body.state !== "archived",
   );
   return (
     <section className="commercial-panel">
@@ -443,13 +451,7 @@ export default function CloudOffers({
               defaultValue={edit?.body?.notes}
             />
           </label>
-          <label>
-            Status
-            <select name="state" defaultValue={edit?.body?.state ?? "active"}>
-              <option value="active">Ativo</option>
-              <option value="archived">Inativo</option>
-            </select>
-          </label>
+
           <button disabled={busy}>Salvar {titles[type].toLowerCase()}</button>
           <button
             type="button"
@@ -531,8 +533,11 @@ export default function CloudOffers({
                 <button className="secondary" onClick={() => open(r)}>
                   Editar
                 </button>
+                <ConfirmAction title={"Excluir " + r.body?.name} description="A oferta sairá do catálogo. Contratos e sessões já registrados continuarão disponíveis." action={() => send({action:"catalogDelete",target:r.id,expected:r.revision})} />
                 {r.body?.state === "active" && (
-                  <button onClick={() => setBuy(r)}>Contratar</button>
+                  r.body.lines?.some(line => !services.some(service => service.id === line.item))
+                    ? <small>Atualize os serviços desta oferta para contratar.</small>
+                    : <button onClick={() => setBuy(r)}>Contratar</button>
                 )}
               </div>
             )}

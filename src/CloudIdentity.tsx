@@ -1,3 +1,4 @@
+import { sortedBy } from "./sorting";
 import { useRef, useState, type FormEvent } from "react";
 import ThemeGallery from "./ThemeGallery";
 import { Check, Palette, ScanFace, Store } from "lucide-react";
@@ -185,7 +186,7 @@ export default function CloudIdentity({
             produtos.
           </p>
           <div className="area-grid" role="group" aria-label="Áreas de atuação">
-            {areas.map(([id, label]) => (
+            {sortedBy(areas, entry => entry[1]).map(([id, label]) => (
               <label className="area-choice" key={id}>
                 <input
                   type="checkbox"
@@ -238,6 +239,7 @@ export default function CloudIdentity({
           <label>
             Tema
             <select
+              aria-label="Tema"
               value={draft.theme}
               onChange={(e) =>
                 setDraft({

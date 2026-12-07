@@ -1,3 +1,4 @@
+import { sortedNames } from "./sorting";
 import { expenseCategories, serviceSuggestions } from "./suggestions";
 
 // Positions are stored as a bit mask in the existing synchronized segment field.
@@ -138,12 +139,12 @@ export function encodePractice(
 }
 function unique(values: string[]) {
   const found = new Set<string>();
-  return values.filter((value) => {
+  return sortedNames(values.filter((value) => {
     const key = value.trim().toLocaleLowerCase("pt-BR");
     if (!key || found.has(key)) return false;
     found.add(key);
     return true;
-  });
+  }));
 }
 export function practiceSuggestions(
   segment: string | undefined,

@@ -1,3 +1,4 @@
+import { sortedBy } from "./sorting";
 import { useState, type FormEvent } from "react";
 import { Pencil, RotateCcw, Trash2, History, ReceiptText } from "lucide-react";
 import { cents, decimal, money } from "./domain";
@@ -202,7 +203,7 @@ function BookingPanel({
   const slotCheck =
     !del && (mode === "completedReopen" || start !== b.start?.slice(0, 16));
   const vars = (kind: string) =>
-    records.filter((r) => r.collection === "names" && r.body?.kind === kind);
+    sortedBy(records, row => row.body?.name ?? "").filter((r) => r.collection === "names" && r.body?.kind === kind);
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget),

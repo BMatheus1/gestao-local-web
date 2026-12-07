@@ -1,3 +1,5 @@
+import { sortedBy } from "./sorting";
+import { ConfirmAction } from "./components/ConfirmAction";
 import { ListChecks } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import type { CloudCache, Entity } from "./cloud-sync";
@@ -35,7 +37,7 @@ export default function CloudRegister({
         name: String(f.get("name")),
         amount: cents(String(f.get("amount"))),
         date: String(f.get("date")),
-        state: String(f.get("state")),
+        state: "active",
       });
       changed();
       select(undefined);
@@ -48,24 +50,28 @@ export default function CloudRegister({
   return (
     <details>
       <summary><ListChecks size={17}/>Fornecedores, planejamento e metas</summary>
-      {records
-        .filter((r) => r.collection === "register" && r.body?.kind && Object.hasOwn(types, r.body.kind))
+      {sortedBy(records, row => row.body?.description ?? "").filter((r) => r.collection === "register" && r.body?.kind && r.body.state !== "archived" && Object.hasOwn(types, r.body.kind))
         .map((r) => (
-          <p key={r.id}>
+          <article className="register-row" key={r.id}>
             {types[r.body!.kind as keyof typeof types]} · {r.body!.description}{" "}
             · {money(r.body!.amount ?? 0)} · {r.body!.date} ·{" "}
-            {r.body!.state === "active" ? "Ativo" : "Arquivado"}{" "}
+            {r.body!.state === "converted" ? "Convertido" : "Ativo"}{" "}
+            {editable && <ConfirmAction title={"Excluir " + r.body?.description} description="O cadastro sairá das listas de seleção. Os lançamentos vinculados serão preservados." action={async () => {
+              await db.enqueueCommand({action:"catalogDelete",target:r.id,expected:r.revision});
+              changed();
+              if (edit?.id === r.id) select(undefined);
+            }} />}
             {editable && (
               <button onClick={() => select(r)}>Editar registro</button>
             )}
-          </p>
+          </article>
         ))}
       {editable && (
         <form key={edit?.id ?? "novo"} onSubmit={save}>
           <label>
             Tipo
             <select name="kind" defaultValue={edit?.body?.kind}>
-              {Object.entries(types)
+              {sortedBy(Object.entries(types), entry => entry[1])
                 .filter(([k]) => !edit || k === edit.body?.kind)
                 .map(([k, v]) => (
                   <option key={k} value={k}>
@@ -102,13 +108,7 @@ export default function CloudRegister({
               defaultValue={edit?.body?.date ?? today()}
             />
           </label>
-          <label>
-            Situação
-            <select name="state" defaultValue={edit?.body?.state}>
-              <option value="active">Ativo</option>
-              <option value="archived">Arquivado</option>
-            </select>
-          </label>
+
           <button>Salvar registro</button>
           {edit && (
             <button type="button" onClick={() => select(undefined)}>

@@ -23,9 +23,9 @@ export const pages = [
   ["/agenda", "Agenda", CalendarDays, "Atendimento"],
   ["/clientes", "Clientes", Users, "Atendimento"],
   ["/servicos", "Serviços", BriefcaseBusiness, "Atendimento"],
-  ["/financeiro", "Financeiro", Wallet, "Operações"],
-  ["/estoque", "Estoque", Boxes, "Operações"],
-  ["/vendas", "Vendas", ShoppingBag, "Operações"],
+  ["/financeiro", "Financeiro", Wallet, "Gestão"],
+  ["/estoque", "Estoque", Boxes, "Gestão"],
+  ["/vendas", "Vendas", ShoppingBag, "Gestão"],
   ["/configuracoes", "Configurações", Settings, "Administração"],
 ] as const;
 const primary = [pages[0], pages[1], pages[2], pages[4]];
@@ -50,6 +50,7 @@ type Props = {
   scope?: string;
   sync?: ReactNode;
   overview?: boolean;
+  showResale?: boolean;
 };
 export default function Shell({
   name,
@@ -61,7 +62,13 @@ export default function Shell({
   scope = "demo",
   sync,
   overview = false,
+  showResale,
 }: Props) {
+  const visiblePages = pages
+    .filter(([path]) => showResale !== false || path !== "/vendas")
+    .map(([path, label, Icon, group]) => [
+      path, path === "/vendas" && showResale ? "Vendas de produtos" : label, Icon, group,
+    ] as const);
   const key = "gestao-local:menu:" + scope;
   const [open, setOpen] = useState(
     () => {
@@ -116,10 +123,10 @@ export default function Shell({
         </button>
         </div>
         <nav id="menu-principal" aria-label="Navegação principal">
-          {["", "Atendimento", "Operações", "Administração"].map((group) => (
+          {["", "Atendimento", "Gestão", "Administração"].map((group) => (
             <div className="nav-group" key={group}>
               {group && <p>{group}</p>}
-              {pages
+              {visiblePages
                 .filter((p) => p[3] === group)
                 .map(([path, label, Icon]) => (
                   <NavLink
@@ -134,7 +141,7 @@ export default function Shell({
                   </NavLink>
                 ))}
               {profile && pages.some(([path, , , category]) => path === pathname && category === group) && submenus[pathname] && (
-                <details className="sidebar-subnav"><summary>Opções <ChevronRight size={14} /></summary>
+                <details className="sidebar-subnav"><summary>{pathname === "/financeiro" ? "Consultas financeiras" : pathname === "/servicos" ? "Catálogo de serviços" : "Preferências"} <ChevronRight size={14} /></summary>
                   {submenus[pathname].map(([label, path]) => <Link key={path} to={path}>{label}</Link>)}
                 </details>
               )}
@@ -205,7 +212,7 @@ export default function Shell({
           </button>
         </div>
         <nav aria-label="Mais opções">
-          {pages
+          {visiblePages
             .filter((p) => !primary.some((m) => m[0] === p[0]))
             .map(([path, label, Icon]) => (
               <NavLink

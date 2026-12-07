@@ -1,3 +1,4 @@
+import { resaleEnabled, isMerchandiseSale } from "./resale";
 import OverviewCashChart, { offsetDate } from "./OverviewCashChart";
 import OverviewAgenda from "./OverviewAgenda";
 import { Plus, TriangleAlert, CalendarClock } from "lucide-react";
@@ -193,8 +194,10 @@ export default function PremiumDashboard({
     money(month.revenue),
     money(month.expenses),
   ];
+  const showResale = resaleEnabled(records);
+  const activeShortcuts = shortcuts.filter(([path]) => showResale || path !== "/vendas");
   const sales = valid
-    .filter((r) => r.collection === "sales" && r.body?.kind !== "bookingCredit")
+    .filter(isMerchandiseSale)
     .sort((a, b) => (b.body?.date ?? "").localeCompare(a.body?.date ?? ""))
     .slice(0, 4);
   const shown = prefs.order.filter((id) => !prefs.hidden.includes(id));
@@ -269,7 +272,7 @@ export default function PremiumDashboard({
               {editable && (
                 <fieldset>
                   <legend>Atalhos no painel</legend>
-                  {shortcuts.map(([key, label]) => (
+                  {activeShortcuts.map(([key, label]) => (
                     <label className="switch-line" key={key}>
                       <input
                         type="checkbox"
@@ -347,7 +350,7 @@ export default function PremiumDashboard({
       <div className="overview-bridge">
         <div className="overview-shortcuts">
           {editable &&
-            shortcuts
+            activeShortcuts
               .filter(
                 ([key]) => key !== "/agenda" && prefs.shortcuts.includes(key),
               )
@@ -382,13 +385,13 @@ export default function PremiumDashboard({
           </div>
           {topServices.length ? <ul>{topServices.map(([id, count]) => (
             <li key={id}>
-              <span>{valid.find((row) => row.collection === "names" && row.id === id)?.body?.name ?? "Serviço arquivado"}</span>
+              <span>{valid.find((row) => row.collection === "names" && row.id === id)?.body?.name ?? "Serviço excluído"}</span>
               <strong>{count}</strong>
               <progress max={totalServices} value={count} aria-label={count + " atendimentos"} />
             </li>
           ))}</ul> : <p className="empty-state">Os serviços concluídos aparecem aqui.</p>}
         </section>
-        <section className="overview-card overview-table">
+        {showResale && <section className="overview-card overview-table">
           <div className="overview-card-head">
             <div>
               <h2>Vendas recentes</h2>
@@ -426,7 +429,7 @@ export default function PremiumDashboard({
           ) : (
             <p className="empty-state">Nenhuma venda registrada.</p>
           )}
-        </section>
+        </section>}
         <section className="overview-card overview-watch">
           <div className="overview-card-head">
             <div>
