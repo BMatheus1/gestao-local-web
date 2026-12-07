@@ -17,7 +17,10 @@ $$;
 do $$
 declare studio uuid; previous jsonb;
 begin
-  for studio in select id from public.gl_workspace order by id for update loop
+  for studio in select w.id from public.gl_workspace w
+    where gl_private.resale_enabled(w.id) and not exists (
+      select 1 from public.gl_record r where r.workspace=w.id and r.collection='register' and r.id='features' and r.body ? 'resale')
+    order by w.id for update loop
     select body into previous from public.gl_record where workspace=studio and collection='register' and id='features';
     if not coalesce(previous ? 'resale',false) and gl_private.resale_enabled(studio) then
       perform gl_private.write_record(studio,'register','features',coalesce(previous,'{}'::jsonb)||'{"kind":"features","resale":true}'::jsonb);
@@ -100,6 +103,32 @@ begin
   insert into public.gl_receipt values(w,op,cmd,rev);
   return rev;
 end $$;
+-- A queued product form can arrive after an owner has disabled resale.
+alter function public.gl_stock(uuid,uuid,jsonb) rename to stock_before_resale;
+alter function public.stock_before_resale(uuid,uuid,jsonb) set schema gl_private;
+revoke all on function gl_private.stock_before_resale(uuid,uuid,jsonb) from public,anon,authenticated;
+
+create function public.gl_stock(w uuid,op uuid,cmd jsonb) returns bigint
+language plpgsql security definer set search_path='' as $$
+declare original jsonb;
+begin
+  if cmd->>'action' in ('stockCreate','stockEdit') and cmd->>'use' in ('Revenda','Uso misto') then
+    if not exists(select 1 from public.gl_membership where workspace=w and member=auth.uid() and role in ('owner','editor')) then
+      raise exception 'Acesso negado' using errcode='42501';
+    end if;
+    perform 1 from public.gl_workspace where id=w for update;
+    if not exists(select 1 from public.gl_receipt where workspace=w and operation=op) and not gl_private.resale_enabled(w) then
+      select body into original from public.gl_record where workspace=w and collection='items' and id=cmd->>'target';
+      if cmd->>'action'='stockCreate' or original->>'use' is distinct from cmd->>'use'
+        or coalesce((original->>'price')::bigint,0) <> coalesce((cmd->>'price')::bigint,0) then
+        raise exception 'Ative a revenda de produtos para definir a finalidade ou o preço de venda.';
+      end if;
+    end if;
+  end if;
+  return gl_private.stock_before_resale(w,op,cmd);
+end $$;
+revoke all on function public.gl_stock(uuid,uuid,jsonb) from public,anon;
+grant execute on function public.gl_stock(uuid,uuid,jsonb) to authenticated;
 revoke all on function gl_private.resale_enabled(uuid) from public,anon,authenticated;
 revoke all on function public.gl_offer(uuid,uuid,jsonb),public.gl_finance(uuid,uuid,jsonb) from public,anon;
 grant execute on function public.gl_offer(uuid,uuid,jsonb),public.gl_finance(uuid,uuid,jsonb) to authenticated;

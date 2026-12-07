@@ -3,7 +3,7 @@ import { CloudCache, synchronize } from "../src/cloud-sync";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { beforeAll, afterAll, it, expect } from "vitest";
 import { PGlite } from "@electric-sql/pglite";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 const db = new PGlite();
 const user = crypto.randomUUID(),
   other = crypto.randomUUID(),
@@ -28,25 +28,7 @@ beforeAll(async () => {
   await db.exec(
     "create role anon;create role authenticated;create schema auth;create table auth.users(id uuid primary key);create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;grant usage on schema auth to authenticated;",
   );
-  for (const file of [
-    "202612040001_workspace.sql",
-    "202612040002_finance.sql",
-    "202612040003_initial_transfer.sql",
-    "202612040004_cloud_backup.sql",
-    "202612050001_reschedule.sql",
-    "202612050002_identity_and_directory.sql",
-    "202612050003_catalog_operations.sql",
-    "202612050004_team_and_sale_cancellation.sql",
-    "202612050005_booking_record.sql",
-    "202612060001_opening_hours.sql",
-    "202612060002_purchase_returns.sql",
-    "202612060003_offers.sql",
-    "202612060004_loyalty.sql",
-    "202612060005_client_profile.sql",
-    "202612060006_personal_notifications.sql",
-    "202612060007_financial_corrections.sql",
-    "202612060008_completed_bookings.sql",
-  ])
+  for (const file of (await readdir("supabase/migrations")).filter(name => name.endsWith(".sql")).sort())
     await db.exec(await readFile("supabase/migrations/" + file, "utf8"));
   await db.query("insert into auth.users values($1),($2)", [user, other]);
   await db.query(
@@ -899,6 +881,11 @@ it("contrata quatro sessões por 220, reserva e consome duas sem novo faturament
  const catalog=await rpc("gl_offer",{action:"offer",type:"package",target:offer,expected:0,name:"Quatro sessões",state:"active",discountKind:"fixed",discount:2000,lines:[{item:svc,quantity:4}]});
  await rpc("gl_offer",{action:"contract",target:sale,expected:catalog,offer,client:cid,date:"2032-03-01",paymentDate:"2020-01-01",paid:11000,installments:2});
  expect((await record("sales",sale)).body).toMatchObject({amount:22000,paid:11000});
+ const removeName=async(id:string)=>db.query("select gl_edit($1,$2,'names',$3,$4,null)",[w,crypto.randomUUID(),id,(await record("names",id)).revision]);
+ await expect(removeName(cid)).rejects.toThrow("sessões de pacote ou combo por utilizar");
+ await expect(removeName(svc)).rejects.toThrow("sessões de pacote ou combo por utilizar");
+ expect((await record("names",cid)).body.kind).toBe("client");
+ expect((await record("names",svc)).body.kind).toBe("service");
  for(let i=0;i<4;i++){
    const target=crypto.randomUUID(),cmd={action:"booking",target,contractId:sale,name:"Sessão",amount:0,client:cid,service:svc,start:"2032-03-0"+(i+2)+"T09:00",duration:30,outsideConfirmed:"yes"};
    const booked=await finance(cmd);
@@ -1271,4 +1258,80 @@ it("identifica uma baixa importada pelo identificador local e preserva as baixas
   await applyBooking({...cmd,dependencies:JSON.stringify(linked)});
   expect((await financialRow("items",item)).body).toMatchObject({quantity:20000,value:6000});
   expect((await financialRow("moves",otherKey)).body?.origin).toBe("Consumo");
+});
+
+it("exclui cadastros com e sem histórico, impede fila antiga e conserva os custos já registrados", async () => {
+  await login("authenticated", user);
+  const client = crypto.randomUUID(), service = crypto.randomUUID(), unused = crypto.randomUUID(), booking=crypto.randomUUID();
+  const edit = async (id:string, expected:number, body:unknown, op=crypto.randomUUID()) => (await db.query<{rev:number}>(
+    "select public.gl_edit($1,$2,'names',$3,$4,$5) rev",[w,op,id,expected,body])).rows[0].rev;
+  const clientBody={kind:"client",name:"Cliente histórica"}, serviceBody={kind:"service",name:"Serviço técnico",duration:60,price:5000};
+  const clientRev=await edit(client,0,clientBody), serviceRev=await edit(service,0,serviceBody);
+  const unusedRev=await edit(unused,0,{kind:"client",name:"Cadastro sem vínculos"});
+  await db.exec("reset role");
+  await db.query("select gl_private.write_record($1,'bookings',$2,$3)",[w,booking,{client,service,status:"Concluído",materialCost:220,paid:4000}]);
+  await db.query("select gl_private.write_record($1,'sales',$2,$3)",[w,crypto.randomUUID(),{status:"Encerrado",client,contract:{type:"package",lines:[{item:service,quantity:2}]}}]);
+  await login("authenticated",user);
+  const op=crypto.randomUUID(), deletion=await edit(client,clientRev,null,op);
+  expect(await edit(client,clientRev,null,op)).toBe(deletion);
+  await edit(service,serviceRev,null);
+  await edit(unused,unusedRev,null);
+  const body=async(collection:string,id:string)=>(await db.query<{body:Record<string,unknown> | null}>("select body from gl_record where workspace=$1 and collection=$2 and id=$3",[w,collection,id])).rows[0].body;
+  expect(await body("names",unused)).toBeNull();
+  expect(await body("names",client)).toMatchObject({kind:"removedClient",name:clientBody.name});
+  expect(await body("names",service)).toMatchObject({kind:"removedService",name:serviceBody.name});
+  expect(await body("bookings",booking)).toEqual({client,service,status:"Concluído",materialCost:220,paid:4000});
+  const otherClient=crypto.randomUUID(), offer=crypto.randomUUID(), newContract=crypto.randomUUID();
+  await edit(otherClient,0,{kind:"client",name:"Cliente ativa"});
+  await db.exec("reset role");
+  await db.query("select gl_private.write_record($1,'register','features',$2)",[w,{kind:"features",combo:true,package:true,loyalty:true}]);
+  const offerRev=(await db.query<{rev:number}>("select gl_private.write_record($1,'register',$2,$3) rev",[w,offer,{kind:"offer",type:"package",name:"Pacote",state:"active",amount:1000,discount:0,lines:[{item:service,name:serviceBody.name,quantity:1}]}])).rows[0].rev;
+  await login("authenticated",user);
+  await expect(db.query("select public.gl_offer($1,$2,$3)",[w,crypto.randomUUID(),{action:"contract",offer,target:newContract,expected:offerRev,client:otherClient,paid:1000}])).rejects.toThrow("Atualize os serviços");
+  expect((await db.query("select id from gl_record where workspace=$1 and (id=$2 or body->>'origin'=$2)",[w,newContract])).rows).toEqual([]);
+  await expect(edit(client,clientRev,clientBody)).rejects.toThrow("Conflito");
+  await expect(edit(unused,unusedRev,clientBody)).rejects.toThrow("Conflito");
+  await expect(finance({action:"recipe",target:service,expected:serviceRev,lines:[]})).rejects.toThrow();
+  await expect(db.query("select gl_private.edit_directory_before_deletion($1,$2,'names',$3,$4,null)",[w,crypto.randomUUID(),client,clientRev])).rejects.toThrow();
+});
+
+it("isola a revenda, preserva preferências de clientes antigos e reconhece reenvios depois de desligar", async () => {
+  const ws = crypto.randomUUID(), sku = crypto.randomUUID(), saleOp = crypto.randomUUID();
+  await db.exec("reset role");
+  await db.query("insert into gl_workspace(id,name) values($1,'Revenda')",[ws]);
+  await db.query("insert into gl_membership values($1,$2,'owner')",[ws,user]);
+  await login("authenticated",user);
+  const call = async (endpoint: "gl_finance" | "gl_offer" | "gl_stock", cmd: object, op=crypto.randomUUID()) =>
+    Number((await db.query<{r:number}>("select " + endpoint + "($1,$2,$3) r",[ws,op,cmd])).rows[0].r);
+  const sale = {action:"cart",target:crypto.randomUUID(),lines:[{item:sku,quantity:1000}],paid:0,count:1};
+  await expect(call("gl_finance",sale)).rejects.toThrow("Ative a revenda");
+  await call("gl_finance",{action:"item",target:sku,name:"Produto legado",amount:1500,unit:"un"});
+  await call("gl_finance",{action:"buy",target:sku,quantity:10000,amount:10000,paid:0});
+  const sold = await call("gl_finance",sale,saleOp);
+  const pref = {action:"features",target:"features",combo:true,package:true,loyalty:true};
+  const off = await call("gl_offer",{...pref,expected:0,resale:false});
+  await expect(call("gl_stock",{action:"stockCreate",target:crypto.randomUUID(),name:"Novo",use:"Revenda",unit:"un",price:2200})).rejects.toThrow("Ative a revenda");
+  expect(await call("gl_finance",sale,saleOp)).toBe(sold);
+  await expect(call("gl_finance",{...sale,target:crypto.randomUUID()})).rejects.toThrow("Ative a revenda");
+  const legacy = await call("gl_offer",{...pref,expected:off});
+  await expect(call("gl_finance",sale)).rejects.toThrow("Ative a revenda");
+  await call("gl_offer",{...pref,expected:legacy,resale:true});
+  await expect(call("gl_finance",{...sale,target:crypto.randomUUID()})).resolves.toBeGreaterThan(sold);
+  await login("authenticated",other);
+  await expect(call("gl_offer",{...pref,expected:0,resale:true})).rejects.toThrow("Acesso");
+});
+it("exclui cadastro avulso com tombstone e preserva a oferta de contratos vinculados", async () => {
+  await login("authenticated", user);
+  const id=crypto.randomUUID();
+  const created=await finance({action:"register",target:id,expected:0,kind:"supplier",name:"Fornecedor sem vínculo",state:"active",amount:0});
+  const del={action:"catalogDelete",target:id,expected:created}, op=crypto.randomUUID();
+  await expect(finance({target:id,expected:created})).rejects.toThrow("Informe a operação");
+  const revision=await finance(del,op);
+  expect(await finance(del,op)).toBe(revision);
+  expect((await db.query("select body from gl_record where workspace=$1 and collection='register' and id=$2",[w,id])).rows[0].body).toBeNull();
+  await expect(finance({...del,expected:0})).rejects.toThrow();
+  const offer=(await db.query<{id:string;revision:number}>("select id,revision from gl_record r where workspace=$1 and collection='register' and body->>'kind'='offer' and exists(select 1 from gl_record s where s.workspace=r.workspace and s.collection='sales' and s.body->>'offer'=r.id) limit 1",[w])).rows[0];
+  expect(offer).toBeDefined();
+  await finance({action:"catalogDelete",target:offer.id,expected:offer.revision});
+  expect((await db.query("select body->>'state' as state from gl_record where workspace=$1 and collection='register' and id=$2",[w,offer.id])).rows[0].state).toBe("archived");
 });

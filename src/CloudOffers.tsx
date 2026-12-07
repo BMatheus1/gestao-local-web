@@ -28,7 +28,7 @@ export function Features({
   const [message, setMessage] = useState("");
   return (
     <form
-      key={entry?.revision}
+      key={[entry?.revision, resale, entry?.body?.combo, entry?.body?.package, entry?.body?.loyalty].join("-")}
       onSubmit={async (e) => {
         e.preventDefault();
         const data = new FormData(e.currentTarget);

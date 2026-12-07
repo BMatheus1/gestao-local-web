@@ -1,8 +1,11 @@
+import { isMerchandiseSale } from "./resale";
+import CloudStock from "./CloudStock";
+import { sortedBy, sortedNames, searchKey } from "./sorting";
 import CompletedBooking from "./CompletedBooking";
 import CashCorrection, { PaymentDate, PaymentFields } from "./CashCorrection";
 import { businessToday, initialHours, outsideHours, hoursLabel } from "./opening-hours";
 import { ReceiptText } from "lucide-react";
-import { Pencil, CalendarX2, CalendarCheck2, CheckCheck, Wallet, Package, Search, SlidersHorizontal, History, Archive, Boxes, PackageX, TriangleAlert, Coins } from "lucide-react";
+import { Pencil, CalendarX2, CalendarCheck2, CheckCheck, Wallet, SlidersHorizontal, History } from "lucide-react";
 import { categoryOptions, type CategoryCatalog } from "./CategorySettings";
 import { expenseCategories } from "./suggestions";
 import { CalendarClock, ChevronRight, X } from "lucide-react";
@@ -14,7 +17,6 @@ import { useCompactAgenda } from "./components/MobileAgenda";
 import {sessionAvailability} from "./CloudOffers";
 import CloudCalendar from "./CloudCalendar";
 import CloudProfessionals, { ProfessionalOptions } from "./CloudProfessionals";
-import CloudRecipe from "./CloudRecipe";
 import CloudCart from "./CloudCart";
 import CloudReport from "./CloudReport";
 import CloudProjection from "./CloudProjection";
@@ -45,9 +47,7 @@ export default function CloudFinance({
   const allowed =
     page === "/agenda"
       ? ["booking"]
-      : page === "/estoque"
-        ? ["item", "buy"]
-        : page === "/vendas"
+      : page === "/vendas"
           ? ["sell"]
           : ["expense", "aporte", "retirada", "prolabore"];
   const [params, setParams] = useSearchParams();
@@ -74,7 +74,8 @@ export default function CloudFinance({
   const [contractId,setContractId]=useState(params.get("contrato")??"");
   const calendarDay = params.has("novo") ? today() + "T09:00" : "";
   const [newStart, setStart] = useState(calendarDay);
-  const contracts=records.filter(r=>r.collection==="sales" && r.body?.contract && r.body.client===bookingClient && r.body.status==="Ativo" && (!r.body.expires || r.body.expires>=(newStart.slice(0,10)||today())));
+  const contractOption = (row: Entity) => (row.body?.contract?.type === "package" ? "Sessão de pacote" : "Serviço de combo") + " · " + (row.body?.name ?? "");
+  const contracts=sortedBy(records.filter(r=>r.collection==="sales" && r.body?.contract && r.body.client===bookingClient && r.body.status==="Ativo" && (!r.body.expires || r.body.expires>=(newStart.slice(0,10)||today()))), contractOption);
   const contract=contracts.find(r=>r.id===contractId);
   const sessions=contract?sessionAvailability(contract,records):[];
   const selectedDuration = contract?.body?.contract?.together ? contract.body.contract.duration : records.find(r => r.collection === "names" && r.id === newService)?.body?.duration ?? 60;
@@ -100,32 +101,13 @@ export default function CloudFinance({
   const [accountFilter, setAccountFilter] = useState("all");
   const [category, setCategory] = useState("");
   const [filter, setFilter] = useState("");
-  useEffect(()=>{const id=params.get("produto");if(id)document.getElementById("produto-"+id)?.scrollIntoView({block:"center"})},[params,records]);
   const matches = (name?: string) =>
-    (name ?? "")
-      .toLocaleLowerCase("pt-BR")
-      .includes(filter.trim().toLocaleLowerCase("pt-BR"));
+    searchKey(name ?? "").includes(searchKey(filter));
   const items = records.filter(
-    (r) => r.collection === "items" && r.body && r.body.state !== "archived",
+    (r) => r.collection === "items" && r.body && r.body.state !== "archived" &&
+      !["Equipamento", "Consumo interno"].includes(r.body.use ?? "") &&
+      (!r.body.stockManaged || ["Revenda","Uso misto"].includes(r.body.use ?? "")),
   );
-  const [stockState, setStockState] = useState("");
-  const [filtersOpen, setFiltersOpen] = useState(false);
-  const stockStatus = (item: Entity) => {
-    const quantity = item.body?.quantity ?? 0;
-    if (!quantity) return "Sem estoque";
-    return quantity < (item.body?.minimum ?? 0) ? "Estoque baixo" : "Disponível";
-  };
-  const visibleItems = items.filter(item => matches(item.body?.name) &&
-    (!category || category === item.body?.category) && (!stockState || stockStatus(item) === stockState));
-  const stockMoves = records.filter(r => r.collection === "moves" && r.body);
-  const stockFilters = <>
-    <label>Categoria<select value={category} onChange={e => setCategory(e.target.value)}><option value="">Todas as categorias</option>
-      {categoryOptions(items.map(r => r.body?.category)).map(value => <option key={value}>{value}</option>)}
-    </select></label>
-    <label>Situação<select value={stockState} onChange={e => setStockState(e.target.value)}><option value="">Todas as situações</option>
-      {["Disponível", "Estoque baixo", "Sem estoque"].map(value => <option key={value}>{value}</option>)}
-    </select></label>
-  </>;
   const charges = records.filter(
     (r) => ["bookings", "bills", "sales"].includes(r.collection) && r.body,
   );
@@ -191,7 +173,7 @@ export default function CloudFinance({
       f = new FormData(form),
       field = (k: string) => String(f.get(k) ?? "");
     try {
-      const trade = action === "buy" || action === "sell";
+      const trade = action === "sell";
       const cmd: Command = {
         action,
         target: trade ? field("item") : crypto.randomUUID(),
@@ -210,13 +192,7 @@ export default function CloudFinance({
         cmd.paid = cents(field("paid"));
       } else cmd.name = field("name") || (action==="booking" ? contract?.body?.name ?? records.find(r=>r.id===newService)?.body?.name ?? "" : "");
       if (field("due")) cmd.due = field("due");
-      if (action === "item") {
-        cmd.unit = field("unit");
-        cmd.use = field("use");
-        cmd.brand = field("brand");
-        cmd.minimum = field("minimum") ? quantity(field("minimum")) : 0;
-      }
-      if (action === "item" || action === "expense")
+      if (action === "expense")
         cmd.category = field("category");
       if (action === "booking") {
         if (contractId && !contract) throw Error("O contrato não está disponível. Confira a cliente e a validade.");
@@ -529,18 +505,19 @@ export default function CloudFinance({
                   </label><label>
                     Item devolvido
                     <select required name="item">
-                      {(
+                      {sortedBy(
                         r.body!.lines ??
                         (r.body!.item
                           ? [
                               {
                                 item: r.body!.item,
-                                name: r.body!.name,
+                                name: r.body!.name ?? "Produto",
                                 quantity: r.body!.quantity ?? 0,
                                 returned: 0,
                               },
                             ]
-                          : [])
+                          : []),
+                        line => line.name,
                       )
                         .filter((l) => l.quantity > (l.returned ?? 0))
                         .map((l) => (
@@ -651,8 +628,8 @@ export default function CloudFinance({
                     </form>
                   </details>
                 )}
-              {r.collection === "bookings" && r.body?.status!=="Concluído" && (!cancelled || !paid) && (
-                <details><summary><Pencil size={17}/>Valor e arquivamento</summary><form
+              {r.collection === "bookings" && r.body?.status!=="Concluído" && !cancelled && !r.body?.contractId && (
+                <details><summary><Pencil size={17}/>Corrigir valor do atendimento</summary><form
                   onSubmit={async (e) => {
                     e.preventDefault();
                     try {
@@ -677,20 +654,6 @@ export default function CloudFinance({
                     <input name="newAmount" required />
                   </label>}
                   {!cancelled && <button>Corrigir valor</button>}
-                  {!paid && <ConfirmAction
-                    icon={Archive}
-                    title="Arquivar atendimento"
-                    triggerLabel="Arquivar"
-                    description="O atendimento sairá da agenda e permanecerá no histórico. Quite ou estorne saldos conforme as regras do atendimento."
-                    action={() =>
-                      enqueue({
-                        action: "archive",
-                        target: r.id,
-                        collection: "bookings",
-                        expected: r.revision,
-                      })
-                    }
-                  />}
                 </form></details>
               )}
 
@@ -700,6 +663,7 @@ export default function CloudFinance({
       </article>
     );
   }
+  if (page === "/estoque") return <CloudStock records={records} catalog={catalog} segment={segment} editable={editable} day={day} send={enqueue}/>;
   return (
     <>
         {editable && page !== "/servicos" && (
@@ -711,8 +675,7 @@ export default function CloudFinance({
                 if (page === "/agenda" && !newStart) setStart(today() + "T09:00");
                 setFormOpen(true);
               }
-            }}><Plus size={17} /> {page === "/agenda" ? "Novo atendimento" : page === "/estoque" ? "Novo produto" : page === "/vendas" ? "Nova venda" : "Nova despesa"}</button>
-            {page === "/estoque" && <button type="button" className="secondary" onClick={() => { choose("buy"); setFormOpen(true); }}>Registrar compra</button>}
+            }}><Plus size={17} /> {page === "/agenda" ? "Novo atendimento" : page === "/vendas" ? "Nova venda" : "Nova despesa"}</button>
             {page === "/vendas" && <button type="button" className="secondary" onClick={() => { choose("sell"); setFormOpen(true); }}>Venda rápida</button>}
             {page === "/financeiro" && <><NavLink className="secondary" to="?visao=receber">Registrar recebimento</NavLink><button type="button" className="secondary" onClick={() => { choose("aporte"); setFormOpen(true); }}>Outros lançamentos</button></>}
           </div>
@@ -737,33 +700,14 @@ export default function CloudFinance({
           {financeView === "planejamento" && <CloudProjection records={records} cash={cash} />}
         </>
       )}
-      <section className={page === "/estoque" ? "module-workspace stock-workspace" : "module-workspace"}>
-        {page === "/estoque" && (
-          <>
-            <div className="stock-metrics">
-              {([
-                ["Valor do estoque", money(items.reduce((sum, r) => sum + (r.body?.value ?? 0), 0)), Coins],
-                ["Produtos cadastrados", items.length, Boxes],
-                ["Estoque baixo", items.filter(r => stockStatus(r) === "Estoque baixo").length, TriangleAlert],
-                ["Sem estoque", items.filter(r => !r.body?.quantity).length, PackageX],
-              ] as const).map(([label, value, Icon]) => <div key={label}><Icon size={19}/><span>{label}</span><strong>{value}</strong></div>)}
-            </div>
-            <div className="stock-filters">
-              <label className="stock-search"><Search size={17}/><input aria-label="Pesquisar registros" type="search" placeholder="Pesquisar produtos" value={filter} onChange={e => setFilter(e.target.value)}/></label>
-              <div className="stock-desktop-filters">{stockFilters}</div>
-              <button className="secondary stock-mobile-filter" onClick={() => setFiltersOpen(true)}><SlidersHorizontal size={16}/>Filtros{category || stockState ? " •" : ""}</button>
-            </div>
-            <WorkPanel title="Filtrar produtos" open={filtersOpen} close={() => setFiltersOpen(false)}>
-              {stockFilters}<button onClick={() => setFiltersOpen(false)}>Ver produtos</button>
-            </WorkPanel>
-          </>
-        )}
+      <section className="module-workspace">
         <datalist id="inventory-units">
           {units.map((unit) => (
             <option key={unit} value={unit} />
           ))}
         </datalist>
         {(page === "/vendas" || (page === "/financeiro" && ["contas","receber","pagar"].includes(financeView))) && (
+          <div className="query-toolbar">
           <label>
             Pesquisar registros
             <input
@@ -772,6 +716,25 @@ export default function CloudFinance({
               onChange={(e) => setFilter(e.target.value)}
             />
           </label>
+{(page === "/financeiro" && ["contas","receber","pagar"].includes(financeView)) && (
+          <label>
+            Filtrar por categoria
+            <select
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+            >
+              <option value="">Todas</option>
+              {categoryOptions(
+                charges.map(
+                  (r) => r.body?.category,
+                ),
+              ).map((value) => (
+                <option key={value}>{value}</option>
+              ))}
+            </select>
+          </label>
+        )}
+          </div>
         )}
 
         {page === "/agenda" && (
@@ -802,7 +765,7 @@ export default function CloudFinance({
         {editable && page === "/agenda" && <Link className="hours-settings-link" to="/configuracoes?secao=business#horarios"><SlidersHorizontal size={16}/>Configurações da agenda</Link>}
         {editable && page === "/agenda" && <CloudProfessionals records={professionals} enqueue={enqueue} />}
         {editable && page !== "/servicos" && (
-          <WorkPanel title={page === "/agenda" ? "Novo atendimento" : page === "/estoque" ? "Cadastro e compra" : page === "/vendas" ? "Venda rápida" : "Novo lançamento"} open={formOpen} close={formOpen ? closeOperation : () => {}}>
+          <WorkPanel title={page === "/agenda" ? "Novo atendimento" : page === "/vendas" ? "Venda rápida" : "Novo lançamento"} open={formOpen} close={formOpen ? closeOperation : () => {}}>
             <form key={formVersion} onSubmit={save}>
               <fieldset disabled={busy}>
                 <label>
@@ -811,16 +774,14 @@ export default function CloudFinance({
                     value={action}
                     onChange={(e) => choose(e.target.value)}
                   >
-                    {Object.entries({
+                    {sortedBy(Object.entries({
                       booking: "Confirmar atendimento",
                       expense: "Registrar despesa",
-                      item: "Cadastrar produto",
-                      buy: "Comprar produto",
                       sell: "Vender produto",
                       aporte: "Aporte",
                       retirada: "Retirada",
                       prolabore: "Pró-labore",
-                    })
+                    }), entry => entry[1])
                       .filter(([k]) => allowed.includes(k))
                       .map(([k, v]) => (
                         <option value={k} key={k}>
@@ -829,12 +790,12 @@ export default function CloudFinance({
                       ))}
                   </select>
                 </label>
-                {!["booking","item"].includes(action) && <label>{action==="buy"?"Data da compra":action==="expense"?"Data de competência":"Data da movimentação"}<input name="date" type="date" defaultValue={day} max={action==="expense"?undefined:day} required/></label>}
+                {action!=="booking" && <label>{action==="expense"?"Data de competência":"Data da movimentação"}<input name="date" type="date" defaultValue={day} max={action==="expense"?undefined:day} required/></label>}
                 {action==="booking" && <>
                   <label><input type="checkbox" name="completed"/>Atendimento já realizado</label>
                   {!contract && <><label>Valor já recebido<input inputMode="decimal" name="initialPaid" defaultValue="0"/></label><PaymentDate day={day} appointment={newStart.slice(0,10)}/></>}
                 </>}
-                {action === "sell" || action === "buy" ? (
+                {action === "sell" ? (
                   <>
                     <ValuePicker
                       label="Produto"
@@ -850,27 +811,21 @@ export default function CloudFinance({
                       <input required name="quantity" />
                     </label>
                     <label>
-                      {action === "buy" ? "Pago agora" : "Recebido agora"}
+                      Recebido agora
                       <input name="paid" defaultValue="0" required />
                     </label><PaymentDate day={day}/>
                   </>
-                ) : action === "item" || action === "expense" ? (
+                ) : action === "expense" ? (
                   <ValuePicker
                     key={action}
-                    label={
-                      action === "item"
-                        ? "Produto ou material"
-                        : "Descrição da despesa"
-                    }
+                    label="Descrição da despesa"
                     name="name"
                     required
                     custom
                     options={practiceSuggestions(
                       segment,
                       action,
-                      action === "item"
-                        ? items.map((r) => r.body?.name ?? "")
-                        : charges
+                      charges
                             .filter((r) => r.collection === "bills")
                             .map((r) => r.body?.name ?? ""),
                     ).map((value) => ({ label: value, value }))}
@@ -881,22 +836,18 @@ export default function CloudFinance({
                     <input required={action!=="booking" || !newService} name="name" maxLength={120} placeholder={action==="booking" ? contract?.body?.name??records.find(r=>r.id===newService)?.body?.name : undefined} />
                   </label>
                 )}
-                {["buy", "sell", "item"].includes(action) && (
+                {action === "sell" && (
                   <label>
                     Unidade
                     <input
                       name="unit"
                       list="inventory-units"
-                      placeholder={
-                        action === "item"
-                          ? "un, kg, g, l ou ml"
-                          : "Unidade do produto"
-                      }
+                      placeholder="Unidade do produto"
                       maxLength={16}
                     />
                   </label>
                 )}
-                {["buy", "sell", "expense", "booking"].includes(action) && (
+                {["sell", "expense", "booking"].includes(action) && (
                   <label>
                     Vencimento
                     <input
@@ -909,7 +860,7 @@ export default function CloudFinance({
                 )}
                 {action === "booking" && (
                   <>
-                    {contracts.length>0 && <label>Forma de atendimento<select value={contract?.id??""} onChange={e=>{setContractId(e.target.value);setNewService("")}}><option value="">Serviço avulso</option>{contracts.map(r=><option key={r.id} value={r.id}>{r.body?.contract?.type==="package"?"Sessão de pacote":"Serviço de combo"} · {r.body?.name}</option>)}</select></label>}
+                    {contracts.length>0 && <label>Forma de atendimento<select value={contract?.id??""} onChange={e=>{setContractId(e.target.value);setNewService("")}}><option value="">Serviço avulso</option>{contracts.map(r=><option key={r.id} value={r.id}>{contractOption(r)}</option>)}</select></label>}
                     {contract&&<p>{sessions.map(l=>l.name+" · "+l.free+" disponível(is)").join(" / ")}</p>}
                     {(["client", "service"] as const).map((kind) => (
                       <ValuePicker
@@ -963,50 +914,23 @@ export default function CloudFinance({
                     </label>
                   </>
                 )}
-                {(action === "item" || action === "expense") && (
+                {action === "expense" && (
                   <ValuePicker
                     key={action + "-category"}
                     label="Categoria"
                     name="category"
                     custom
                     options={categoryOptions(
-                      action === "item"
-                        ? (catalog?.items ?? [])
-                        : [
+                      [
                             ...expenseCategories.filter((v) => v !== "Outros"),
                             ...(catalog?.expenses ?? []),
                           ],
                     ).map((value) => ({ value, label: value }))}
                   />
                 )}
-                {action === "item" && (
-                  <div className="field-grid">
-                    <label>
-                      Classificação
-                      <select name="use">
-                        <option>Uso misto</option>
-                        <option>Revenda</option>
-                        <option>Consumo interno</option>
-                        <option>Equipamento</option>
-                      </select>
-                    </label>
-                    <label>
-                      Marca
-                      <input name="brand" maxLength={100} />
-                    </label>
-                    <label>
-                      Estoque mínimo
-                      <input
-                        name="minimum"
-                        inputMode="decimal"
-                        placeholder="Opcional"
-                      />
-                    </label>
-                  </div>
-                )}
                 {action !== "sell" && (
                   <label>
-                    {action === "item" ? "Preço unitário" : "Valor total"}
+                    Valor total
                     <input key={action==="booking" && contract?"session":"charge"} required name="amount" inputMode="decimal" defaultValue={action==="booking" && contract?"0":undefined} readOnly={action==="booking" && !!contract}/>
                   </label>
                 )}
@@ -1015,9 +939,6 @@ export default function CloudFinance({
             </form>
             <p role="status">{message}</p>
           </WorkPanel>
-        )}
-        {editable && page === "/servicos" && (
-          <CloudRecipe records={records} enqueue={enqueue} />
         )}
         {editable && page === "/vendas" && (
           <WorkPanel title="Nova venda" open={cartOpen} close={cartOpen ? closeOperation : () => {}}>
@@ -1031,181 +952,7 @@ export default function CloudFinance({
           />}
           </WorkPanel>
         )}
-        {(page === "/financeiro" && ["contas","receber","pagar"].includes(financeView)) && (
-          <label>
-            Filtrar por categoria
-            <select
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-            >
-              <option value="">Todas</option>
-              {categoryOptions(
-                charges.map(
-                  (r) => r.body?.category,
-                ),
-              ).map((value) => (
-                <option key={value}>{value}</option>
-              ))}
-            </select>
-          </label>
-        )}
-        {page === "/estoque" && <div className="stock-heading"><h3>Produtos</h3><span>{visibleItems.length}</span></div>}
-        {page === "/estoque" && !visibleItems.length && <div className="stock-empty"><Package size={26}/>
-          <h3>{items.length ? "Nenhum produto encontrado" : "Seu estoque começa aqui"}</h3>
-          <p>{items.length ? "Experimente outra busca ou ajuste os filtros." : "Cadastre um produto ou material para acompanhar quantidades e custos."}</p>
-          {editable && !items.length && <button className="secondary" onClick={() => { choose("item"); setFormOpen(true); }}>Cadastrar primeiro produto</button>}
-        </div>}
-        {page === "/estoque" && visibleItems
-            .map((r) => (
-              <article id={"produto-"+r.id} key={r.id} className="inventory-card">
-                <div className="stock-product-head">
-                  <div>
-                    <h3>{r.body!.name}</h3>
-                    <p>
-                      {[r.body?.category || "Sem categoria", r.body?.brand, r.body?.use]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </p>
-                  </div>
-                  <div>
-                    <strong>
-                      {(r.body?.quantity ?? 0) / 1000} {r.body?.unit ?? "un"}
-                    </strong>
-                    <p>Custo total {money(r.body?.value ?? 0)}</p>
-                  </div>
-                </div>
-                <span className="stock-status" data-low={stockStatus(r) !== "Disponível"}>{stockStatus(r)}</span>
-                {editable && (
-                  <div className="inventory-actions">
-                    <details>
-                      <summary>
-                        <Pencil size={15} /> Editar cadastro
-                      </summary>
-                      <form
-                        className="field-grid"
-                        onSubmit={async (e) => {
-                          e.preventDefault();
-                          const f = new FormData(e.currentTarget);
-                          const read = (k: string) =>
-                            String(f.get(k) ?? "").trim();
-                          try {
-                            await enqueue({
-                              action: "itemEdit",
-                              target: r.id,
-                              expected: r.revision,
-                              name: read("name"),
-                              category: read("category"),
-                              brand: read("brand"),
-                              amount: cents(read("price")),
-                              minimum: read("minimum")
-                                ? quantity(read("minimum"))
-                                : 0,
-                            });
-                          } catch (err) {
-                            notify(String(err));
-                          }
-                        }}
-                      >
-                        <label>
-                          Nome
-                          <input
-                            required
-                            name="name"
-                            maxLength={120}
-                            defaultValue={r.body?.name}
-                          />
-                        </label>
-                        <label>
-                          Categoria
-                          <input
-                            name="category"
-                            maxLength={80}
-                            defaultValue={r.body?.category}
-                          />
-                        </label>
-                        <label>
-                          Marca
-                          <input
-                            name="brand"
-                            maxLength={100}
-                            defaultValue={r.body?.brand}
-                          />
-                        </label>
-                        <label>
-                          Preço
-                          <input
-                            name="price"
-                            inputMode="decimal"
-                            defaultValue={((r.body?.price ?? 0) / 100)
-                              .toFixed(2)
-                              .replace(".", ",")}
-                          />
-                        </label>
-                        <label>
-                          Estoque mínimo
-                          <input
-                            name="minimum"
-                            inputMode="decimal"
-                            defaultValue={
-                              r.body?.minimum
-                                ? String(r.body.minimum / 1000).replace(
-                                    ".",
-                                    ",",
-                                  )
-                                : ""
-                            }
-                          />
-                        </label>
-                        <button>Salvar produto</button>
-                      </form>
-                    </details>
-                    {!r.body?.quantity &&
-                      !r.body?.value &&
-                      !records.some(
-                        (m) =>
-                          m.collection === "moves" && m.body?.item === r.id,
-                      ) && (
-                        <ConfirmAction
-                          title={"Arquivar " + r.body?.name}
-                          description="O produto sairá do catálogo. O servidor verifica se há movimentações ou vínculos antes de arquivar."
-                          action={() =>
-                            enqueue({
-                              action: "itemArchive",
-                              target: r.id,
-                              expected: r.revision,
-                            })
-                          }
-                        />
-                      )}
-                  </div>
-                )}
-              </article>
-            ))}
-        {page === "/estoque" && (
-          <details>
-            <summary><History size={18}/><span>Histórico de movimentações<small>Entradas, saídas e ajustes de estoque</small></span><b className="history-count">{stockMoves.length}</b></summary>
-            {!stockMoves.length && <p className="empty-state">Nenhuma movimentação registrada.</p>}
-            <div className="module-rows">
-              {stockMoves
-                .sort((a, b) =>
-                  (b.body?.date ?? "").localeCompare(a.body?.date ?? ""),
-                )
 
-                .map((r) => (
-                  <div key={r.id}>
-                    <span>
-                      <strong>
-                        {items.find((i) => i.id === r.body?.item)?.body?.name ??
-                          "Produto"}
-                      </strong>
-                      <small>{r.body?.date}</small>
-                    </span>
-                    <b>{(r.body?.quantity ?? 0) / 1000}</b>
-                  </div>
-                ))}
-            </div>
-          </details>
-        )}
         {(page === "/agenda" || page === "/vendas" || (page === "/financeiro" && ["contas","receber","pagar"].includes(financeView))) && (
           mobileAgenda ? <button type="button" className="secondary ma-history" aria-expanded={showHistory} onClick={() => setShowHistory(!showHistory)}><History size={17}/>Histórico de atendimentos<ChevronRight size={16}/></button> : <h3>
             {page === "/agenda"
@@ -1219,7 +966,7 @@ export default function CloudFinance({
           <details><summary>Filtrar movimentações</summary><div className="field-grid">
           {(["from","to","source","category","client","method","type"] as const).map((key,i)=><label key={key}>{["De","Até","Origem","Categoria","Cliente","Forma de pagamento","Tipo"][i]}
           {i<2?<input type="date" value={cashFilters[key]??""} onChange={e=>filterCash(key,e.target.value)}/>:<select value={cashFilters[key]??""} onChange={e=>filterCash(key,e.target.value)}><option value="">Todos</option>
-          {Array.from(new Set(movements.map(m=>cashField(m,key)).filter(Boolean))).sort().map(v=><option key={v}>{v}</option>)}</select>}</label>)}</div></details>
+          {sortedNames(Array.from(new Set(movements.map(m=>cashField(m,key)).filter(Boolean)))).map(v=><option key={v}>{v}</option>)}</select>}</label>)}</div></details>
           <details><summary>Histórico de correções</summary>
             {records.filter(r=>r.collection==="audit" && ["entryEdit","entryDelete","expenseEdit","expenseDelete","completedEdit","completedDelete","completedReopen","completedReconcile"].includes(r.body?.action??"")).sort((a,b)=>b.revision-a.revision).map(r=>{
               const b=r.body!;
@@ -1244,8 +991,8 @@ export default function CloudFinance({
               onChange={(e) => setAccountFilter(e.target.value)}
             >
               <option value="all">Todas</option>
-              <option value="receive">A receber</option>
               <option value="pay">A pagar</option>
+              <option value="receive">A receber</option>
               <option value="due">Vencidas</option>
             </select>
           </label>
@@ -1256,7 +1003,7 @@ export default function CloudFinance({
             (r) =>
               (page === "/financeiro" && (financeView === "contas" || (financeView === "receber" && r.collection !== "bills" && r.body?.kind !== "bookingCredit") || (financeView === "pagar" && (r.collection === "bills" || r.body?.kind === "bookingCredit")))) ||
               (page === "/agenda" && (!mobileAgenda || showHistory) && r.collection === "bookings") ||
-              (page === "/vendas" && r.collection === "sales" && r.body?.kind!=="bookingCredit"),
+              (page === "/vendas" && isMerchandiseSale(r)),
           )
           .filter(
             (r) =>

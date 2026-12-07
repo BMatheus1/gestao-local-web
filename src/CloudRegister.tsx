@@ -47,11 +47,13 @@ export default function CloudRegister({
       notify(String(err));
     }
   }
+  const visible = records.filter(r => r.collection === "register" && r.body?.kind && r.body.state !== "archived" && Object.hasOwn(types, r.body.kind));
+  const suppliers = sortedBy(visible.filter(r => r.body?.kind === "supplier"), r => r.body?.description ?? "");
+  const planned = visible.filter(r => r.body?.kind !== "supplier").sort((a,b) => (a.body?.date ?? "").localeCompare(b.body?.date ?? "") || a.revision-b.revision);
   return (
     <details>
       <summary><ListChecks size={17}/>Fornecedores, planejamento e metas</summary>
-      {sortedBy(records, row => row.body?.description ?? "").filter((r) => r.collection === "register" && r.body?.kind && r.body.state !== "archived" && Object.hasOwn(types, r.body.kind))
-        .map((r) => (
+      {[...suppliers, ...planned].map((r) => (
           <article className="register-row" key={r.id}>
             {types[r.body!.kind as keyof typeof types]} · {r.body!.description}{" "}
             · {money(r.body!.amount ?? 0)} · {r.body!.date} ·{" "}

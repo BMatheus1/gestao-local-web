@@ -89,6 +89,7 @@ export type Entity = {
     combo?: boolean;
     package?: boolean;
     loyalty?: boolean;
+    resale?: boolean;
     contractId?: string;
     expires?: string;
     individual?: number;
@@ -97,6 +98,9 @@ export type Entity = {
     intervalDays?: number;
     discount?: number;
     contract?: {together?:boolean;duration?:number;type:"combo"|"package";name:string;lines:{item:string;name:string;quantity:number;price:number}[]};
+    stockManaged?: boolean;
+    disposable?: boolean;
+    supplierName?: string;
     stockPurchase?: boolean;
     item?: string;
     lines?: {
@@ -113,6 +117,7 @@ export type Entity = {
     value?: number;
     state?: string;
     kind?: "bookingCredit" | "materialCorrection" | "pointEvent" | "pointLot" | "loyaltyRules" | "offer" | "features"
+      | "removedClient" | "removedService"
       | "client"
       | "service"
       | "supplier"
@@ -179,6 +184,7 @@ export async function synchronize(
               : ["entryEdit","entryDelete","expenseEdit","expenseDelete"].includes(pending.command.action) ? "gl_correct_finance"
               : ["redeem","pointsAdjust","loyaltyRules"].includes(pending.command.action) ? "gl_loyalty"
               : ["features","offer","contract","contractCancel"].includes(pending.command.action) ? "gl_offer"
+              : ["stockCreate","stockEdit","stockRestock","stockWithdraw","stockDelete"].includes(pending.command.action) ? "gl_stock"
               : pending.command.action === "purchaseReturn" ? "gl_purchase_return"
               : ["bookingDelete", "bookingEdit", "completedEdit", "completedDelete", "completedReopen", "completedReconcile"].includes(pending.command.action) ? "gl_booking_record" : "gl_finance",
             {
