@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { AgendaCalendar, calendarRange } from "./components/AgendaCalendar";
 import { MobileAgenda } from "./components/MobileAgenda";
 import { offsetDate } from "./OverviewCashChart";
 import { businessToday, suggestions, hoursConflicts, scheduledRows } from "./opening-hours";
+import { sortedBy, sortedNames } from "./sorting";
 import type { Entity } from "./cloud-sync";
 export default function CloudCalendar({
   records,
@@ -26,22 +27,34 @@ export default function CloudCalendar({
   const [service, filterService] = useState(""),
     [status, filterStatus] = useState(""),
     [professional, filterProfessional] = useState("");
-  const professionals = records.filter((r) => r.collection === "register" && r.body?.kind === "professional");
+  const professionals = sortedBy(records.filter((r) => r.collection === "register" && r.body?.kind === "professional"), r => r.body?.name ?? "");
   const activeProfessionals = professionals.filter((r) => r.body?.state === "active");
   const selectedProfessional = activeProfessionals.find((r) => r.id === professional)?.id;
   const names = records.filter((r) => r.collection === "names");
   const indexes = new Map(names.map((r, i) => [r.id, i]));
-  const bookings = records.filter(
+  const bookings = useMemo(() => records.filter(
     (r) =>
       r.collection === "bookings" &&
       r.body?.start &&
       r.body.status !== "Arquivado",
-  );
-  const warnings=hoursConflicts(hours,scheduledRows(bookings));
+  ), [records]);
+  const scheduled = useMemo(() => scheduledRows(bookings), [bookings]);
+  const warnings = useMemo(() => hoursConflicts(hours, scheduled), [hours, scheduled]);
+  const busy = useMemo(() => {
+    const byStaff = new Map<string, {start:number; end:number}[]>();
+    for (const row of scheduled) {
+      if (!["Agendado", "Confirmado", "Em atendimento"].includes(row.status ?? "")) continue;
+      const start = Date.parse(row.start.slice(0,16)+"Z");
+      const list = byStaff.get(row.professional || "") ?? [];
+      list.push({start, end:start+row.duration*60000});
+      byStaff.set(row.professional || "", list);
+    }
+    return byStaff;
+  }, [scheduled]);
   const filtered = bookings.filter(
     (r) =>
       (!service || r.body?.service === service) &&
-      (status ? r.body?.status === status : r.body?.status !== "Cancelado") &&
+      (status ? r.body?.status === status : !["Cancelado","Remarcado","Não compareceu"].includes(r.body?.status ?? "")) &&
       (!professional || (r.body?.professional ?? "-") === professional),
   );
   const appointments = filtered.map(({ body: b, id: calendarId }, id) => ({
@@ -73,32 +86,34 @@ export default function CloudCalendar({
   );
   const duration = names.find(r => r.id === service)?.body?.duration ?? 60;
   const needsProfessional = activeProfessionals.length > 0 && !professional;
-  const availableSlots = (day: string) => blockedDays.has(day) || needsProfessional || (professional && professional !== "-" && !selectedProfessional) ? [] : suggestions(hours,day,duration).filter((time) => {
+  const isFree = (day: string, time: string, staff?: string) => {
     const start = new Date(day + "T" + time + "Z").getTime();
-    return !bookings.some((r) => {
-      const b = r.body!;
-      const begins = new Date(b.start!+"Z").getTime();
-      return (
-        (b.professional || undefined) === selectedProfessional &&
-        ["Agendado", "Confirmado", "Em atendimento"].includes(b.status ?? "") &&
-        start < begins + ((b.duration ?? 60)+(hours?.gap ?? 0)) * 60000 &&
-        start + (duration+(hours?.gap ?? 0))*60000 > begins
-      );
-    });
-  });
+    const gap = (hours?.gap ?? 0)*60000;
+    const end = start + duration*60000;
+    return !(busy.get(staff || "") ?? []).some(slot => start < slot.end+gap && end+gap > slot.start);
+  };
+  const bookableFilter = !professional || professional === "-" || Boolean(selectedProfessional);
+  const availableSlots = (day: string) => blockedDays.has(day) || needsProfessional || !bookableFilter
+    ? [] : suggestions(hours,day,duration).filter(time => isFree(day,time,selectedProfessional));
+  const weekSlots = (day: string) => needsProfessional && !blockedDays.has(day)
+    ? suggestions(hours,day,duration).filter(time => activeProfessionals.some(r=>isFree(day,time,r.id)))
+    : availableSlots(day);
+  const bookWeekSlot = create && bookableFilter ? (day: string, time: string) => {
+    const staff = needsProfessional ? activeProfessionals.find(r=>isFree(day,time,r.id))?.id : selectedProfessional;
+    create(day,time,staff,service);
+  } : undefined;
   const freeSlots = availableSlots(reference);
   const filters = (
       <div className="calendar-filters">
         <label>
           Serviço
           <select
+            aria-label="Serviço"
             value={service}
             onChange={(e) => filterService(e.target.value)}
           >
             <option value="">Todos os serviços</option>
-            {names
-              .filter((r) => r.body?.kind === "service")
-              .map((r) => (
+            {sortedBy(names.filter((r) => r.body?.kind === "service"), r => r.body?.name ?? "").map((r) => (
                 <option key={r.id} value={r.id}>
                   {r.body?.name}
                 </option>
@@ -107,11 +122,9 @@ export default function CloudCalendar({
         </label>
         <label>
           Status
-          <select value={status} onChange={(e) => filterStatus(e.target.value)}>
+          <select aria-label="Status" value={status} onChange={(e) => filterStatus(e.target.value)}>
             <option value="">Agenda ativa e concluída</option>
-            {Array.from(
-              new Set(bookings.map((r) => r.body?.status).filter(Boolean)),
-            ).map((value) => (
+            {sortedNames([...new Set(bookings.flatMap(r => r.body?.status ? [r.body.status] : []))]).map((value) => (
               <option key={value}>{value}</option>
             ))}
           </select>
@@ -122,11 +135,11 @@ export default function CloudCalendar({
             <select aria-label="Filtrar por profissional" value={professional} onChange={(e) => filterProfessional(e.target.value)}>
               <option value="">Todos os profissionais</option>
               <option value="-">Sem profissional</option>
-              {professionals.map((r) => <option key={r.id} value={r.id}>{r.body?.name}{r.body?.state === "archived" ? " (arquivado)" : ""}</option>)}
+              {professionals.map((r) => <option key={r.id} value={r.id}>{r.body?.name}</option>)}
             </select>
           </label>
         )}
-        {needsProfessional && <small>Selecione um profissional ou a agenda sem profissional para consultar horários livres.</small>}
+        {needsProfessional && (compact || view !== "week") && <small>Selecione um profissional ou a agenda sem profissional para consultar horários livres.</small>}
       </div>
   );
   if (compact) return <MobileAgenda duration={duration} availableSlots={availableSlots} hours={hours} now={now} reference={reference} select={setReference} appointments={appointments}
@@ -136,23 +149,23 @@ export default function CloudCalendar({
     create={create && (!professional || professional === "-" || selectedProfessional) ? (date,time) => create(date,time ?? availableSlots(date)[0],selectedProfessional,service) : undefined}
   />;
   return (
-    <div className="interactive-calendar">{filters}
+    <div className="interactive-calendar">{view !== "week" && filters}
       {view === "day" && <div className="agenda-week-strip" role="group" aria-label="Selecionar dia da semana">
         {week.map((day) => <button type="button" key={day} aria-pressed={day === reference} className="secondary" onClick={() => setReference(day)}>
           <span>{new Date(day + "T12:00:00").toLocaleDateString("pt-BR", { weekday: "short" })}</span>
           <strong>{day.slice(-2)}</strong>
         </button>)}
       </div>}
-      <AgendaCalendar hours={hours} now={now} slots={availableSlots} bookSlot={create && ((date,time)=>create(date,time,selectedProfessional,service))}
+      <AgendaCalendar hours={hours} now={now} weekFilters={filters} slots={view === "week" ? weekSlots : availableSlots} bookSlot={view === "week" ? bookWeekSlot : create && ((date,time)=>create(date,time,selectedProfessional,service))}
         reference={reference}
         onReference={setReference}
         view={view}
         appointments={appointments}
         blockedDays={blockedDays}
-        name={(index) => names[index]?.body?.name ?? "Cadastro arquivado"}
+        name={(index) => names[index]?.body?.name ?? "Cadastro indisponível"}
         create={create && ((date) => create(date, hours ? availableSlots(date)[0] : undefined, selectedProfessional,service))}
         edit={(a) => onAppointment(filtered[a.id].id)}
-        moveAppointment={moveAppointment && ((a, date) => moveAppointment(filtered[a.id].id, date + a.start.slice(10, 16)))}
+        moveAppointment={moveAppointment && ((a, date, time) => moveAppointment(filtered[a.id].id, date + "T" + (time ?? a.start.slice(11, 16))))}
         professionalName={(a) => professionals.find((r) => r.id === filtered[a.id].body?.professional)?.body?.name}
         dayActions={
           <div

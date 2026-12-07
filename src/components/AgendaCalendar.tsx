@@ -1,10 +1,11 @@
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Button } from "./ui/button";
+import WeekTimeGrid from "./WeekTimeGrid";
 import DayAvailability from "./DayAvailability";
 import {hoursLabel,scheduleFor,type Hours} from "../opening-hours";
 import { today, type Appointment } from "../domain";
-type CalendarAppointment = Appointment & { hoursWarning?:string; calendarId?: string; clientLabel?: string; serviceLabel?: string };
+export type CalendarAppointment = Appointment & { hoursWarning?:string; calendarId?: string; clientLabel?: string; serviceLabel?: string };
 const calendarId = (a: CalendarAppointment) => a.calendarId ?? String(a.id);
 const canMove = (a: CalendarAppointment) => ["Agendado", "Confirmado"].includes(a.status);
 const key = (d: Date) =>
@@ -28,7 +29,7 @@ export function AgendaCalendar({
   view,
   appointments,
   blockedDays,
-  hours, now=today(), slots, bookSlot, dayActions,
+  hours, now=today(), slots, bookSlot, dayActions, weekFilters,
   name,
   create,
   edit,
@@ -42,10 +43,11 @@ export function AgendaCalendar({
   appointments: CalendarAppointment[];
   blockedDays: Map<string, { reason: string | null }>;
   dayActions: ReactNode;
+  weekFilters?: ReactNode;
   name: (id: number) => string;
   create?: (date: string) => void;
   edit: (appointment: Appointment) => void;
-  moveAppointment?: (appointment: Appointment, date: string) => void;
+  moveAppointment?: (appointment: Appointment, date: string, time?: string) => void;
   professionalName?: (appointment: Appointment) => string | undefined;
 }) {
   const [dragged, setDragged] = useState<string>();
@@ -69,23 +71,25 @@ export function AgendaCalendar({
     } else d.setDate(d.getDate() + direction * (view === "week" ? 7 : 1));
     onReference(key(d));
   };
+  const timeline = view === "week" && Boolean(slots);
+  const formatRange = new Intl.DateTimeFormat("pt-BR", {day:"numeric", month:"short", year:"numeric"});
   return (
-    <section className="card calendar">
-      <div className="section-head">
+    <section className={timeline ? "card calendar week-calendar" : "card calendar"}>
+      <div className={timeline ? "week-toolbar" : "section-head"}>
         <div>
           <h2>
-            {new Date(reference + "T12:00:00").toLocaleDateString("pt-BR", {
+            {timeline ? formatRange.formatRange(start, end) : new Date(reference + "T12:00:00").toLocaleDateString("pt-BR", {
               month: "long",
               year: "numeric",
             })}
           </h2>
-          <p>
+          {!timeline && <p>
             {view === "day"
               ? "Um dia de cada vez."
               : view === "week"
                 ? "Seus horários da semana."
                 : "Todos os seus horários do mês."}
-          </p>
+          </p>}
         </div>
         <div className="actions">
           <Button
@@ -113,7 +117,12 @@ export function AgendaCalendar({
           </Button>
         </div>
       </div>
-      {dayActions}
+      {timeline && slots ? <>
+        <div className="week-controls">{dayActions}{weekFilters}</div>
+        <WeekTimeGrid days={days.map(key)} reference={reference} now={now} hours={hours} blockedDays={blockedDays}
+          appointments={appointments} slots={slots} bookSlot={bookSlot} edit={edit} name={name}
+          onReference={onReference} professionalName={professionalName} move={moveAppointment}/>
+      </> : <>{dayActions}
       <div className={`calendar-grid calendar-${view}`}>
         {days.map((d) => {
           const date = key(d);
@@ -222,7 +231,7 @@ export function AgendaCalendar({
             </div>
           );
         })}
-      </div>
+      </div></>}
     </section>
   );
 }
