@@ -1,0 +1,55 @@
+.app-shell .stock-workspace .inventory-card.stock-list-row {
+  display: grid;
+  grid-template-columns: minmax(10rem, 1.3fr) minmax(16rem, 1.4fr) auto;
+  align-items: center;
+  gap: 1.25rem;
+  padding: 1rem 1.15rem;
+}
+.stock-list-row :is(p, h3, dl, dd), .stock-move-list { margin: 0; }
+.stock-row-name, .stock-figures div, .stock-context div, .stock-move-list li > div { min-width: 0; overflow-wrap: anywhere; }
+.stock-row-name p, .stock-figures dt, .stock-move-list small, .stock-context small { color: var(--muted); font-size: .78rem; }
+.stock-row-name h3 { font-size: 1rem; }
+.stock-row-name .stock-status { margin-top: .45rem; }
+.stock-figures { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: .7rem; }
+.stock-figures > div { display: block; border: 0; padding: 0; }
+.stock-row-actions button, .stock-context-actions button, .stock-form-footer button { display: inline-flex; align-items: center; justify-content: center; gap: .4rem; }
+.stock-row-actions button svg, .stock-context-actions button svg { flex: none; }
+.stock-figures dd { font-variant-numeric: tabular-nums; margin-top: .2rem; font-weight: 600; }
+.stock-row-actions, .stock-context, .stock-form-footer { display: flex; align-items: center; gap: .5rem; }
+.stock-workspace .stock-more { min-width: 2.5rem; padding-inline: .55rem; }
+.stock-context-actions { display: grid; gap: .5rem; padding: 1rem; }
+.stock-context-actions > button { justify-content: flex-start; }
+.stock-context { background: var(--surface-soft, var(--surface)); border-radius: .75rem; padding: .8rem; }
+.stock-context small, .stock-move-list small { display: block; }
+.app-shell .stock-entry-form fieldset > section { max-width: none; margin: 0; padding: .45rem 0 .85rem; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; background: transparent; }
+.stock-entry-form section h3 { margin: 0 0 .7rem; font-size: .96rem; }
+.stock-field-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .7rem .85rem; }
+.stock-field-grid .wide { grid-column: 1/-1; }
+.stock-field-grid :is(label,textarea,select,input), .stock-entry-form fieldset { min-width: 0; }
+.stock-field-grid textarea { width: 100%; resize: vertical; font: inherit; color: inherit; }
+.stock-calculation, .stock-expense-choice { display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
+.stock-calculation { background: var(--surface-soft,var(--surface)); border-radius: .55rem; padding: .55rem .7rem; }
+.stock-entry-form .stock-expense-choice { display: flex; flex-direction: row; align-items: center; cursor: pointer; margin: 0; }
+.stock-expense-choice span { flex: 1; }
+.stock-entry-form .stock-expense-choice input { width: 1.1rem; min-height: 1.1rem; height: 1.1rem; margin: 0; accent-color: var(--accent); }
+.stock-finance-fields > .stock-field-grid { margin-top: .9rem; }
+.stock-form-footer { justify-content: flex-end; flex-wrap: wrap; padding-top: .9rem; }
+.stock-move-list { list-style: none; padding: 0; }
+.stock-move-list li { display: flex; align-items: center; gap: .75rem; padding: .8rem; border-bottom: 1px solid var(--border); }
+.stock-move-list li:last-child { border: 0; }
+.stock-move-icon { display: grid; place-items: center; flex-shrink: 0; width: 2rem; height: 2rem; border-radius: .65rem; background: var(--surface-soft,var(--surface)); color: var(--accent); }
+.stock-move-value { margin-left: auto; text-align: right; font-variant-numeric: tabular-nums; }
+@media (max-width:1100px) {
+  .app-shell .stock-workspace .inventory-card.stock-list-row { grid-template-columns: minmax(0,1fr) auto; gap: .75rem; }
+  .stock-figures { grid-row: 2; grid-column: 1/-1; }
+  .stock-row-actions { grid-column: 2; grid-row: 1; }
+}
+@media (max-width:540px) {
+  .app-shell .stock-workspace .inventory-card.stock-list-row { padding: .8rem; }
+  .stock-row-actions { grid-row: 3; grid-column: 1/-1; }
+  .stock-figures { gap: .4rem; }
+  .stock-figures dd { font-size: .9rem; }
+}
+@media (max-width:410px) {
+  .stock-field-grid { grid-template-columns: minmax(0,1fr); }
+}
