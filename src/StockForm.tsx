@@ -30,7 +30,8 @@ export function StockForm({ operation, item, records, catalog, segment, resale, 
   const b = item?.body;
   const identity = operation === "stockCreate" || operation === "stockEdit";
   const entry = operation === "stockCreate" || operation === "stockRestock";
-  const [purpose, setPurpose] = useState(b?.disposable ? "Descartável" : b?.use ?? "Consumo interno");
+  const [purpose, setPurpose] = useState(b?.disposable ? "Descartável" : b?.use ?? (item ? "" : "Consumo interno"));
+  const salePriceVisible = resale && (hasResale(purpose) || (!purpose && !!b?.price));
   const [unit, setUnit] = useState(b?.unit ?? "un");
   const [qty, setQty] = useState("");
   const [rawCost, setCost] = useState("");
@@ -59,7 +60,7 @@ export function StockForm({ operation, item, records, catalog, segment, resale, 
       const cmd: Command = {action: operation, target: item?.id ?? crypto.randomUUID(), expected: item?.revision ?? 0};
       if (identity) {
         if (!read("name") || read("name").length>120) throw Error("Informe um nome de até 120 caracteres.");
-        const price = resale && hasResale(purpose) ? cents(read("price") || "0") : b?.price ?? 0;
+        const price = salePriceVisible ? cents(read("price") || "0") : b?.price ?? 0;
         Object.assign(cmd,{name:read("name"),category:read("category"),brand:read("brand"),notes:read("notes"),
           use:purpose==="Descartável"?"Consumo interno":purpose,disposable:purpose==="Descartável"?1:0,
           unit,price,minimum:quantity(read("minimum") || "0")});
@@ -104,8 +105,8 @@ export function StockForm({ operation, item, records, catalog, segment, resale, 
       <label>Marca (opcional)<input name="brand" maxLength={100} defaultValue={b?.brand}/></label>
       <label>Unidade de medida<input required maxLength={16} list="stock-units" value={unit} onChange={e=>setUnit(e.target.value)}/></label>
       <datalist id="stock-units">{allowedUnits.map(u=><option key={u} value={u}/>)}</datalist>
-      <label>Finalidade<select value={purpose} onChange={e=>setPurpose(e.target.value)}>{purposes.filter(([v])=>resale || !hasResale(v) || v===b?.use).map(([v,label])=><option key={v} value={v}>{label}</option>)}</select></label>
-      {resale && hasResale(purpose) && <label>Preço de revenda<input inputMode="decimal" name="price" defaultValue={decimal(b?.price ?? 0)}/></label>}
+      <label>Finalidade<select value={purpose} onChange={e=>setPurpose(e.target.value)}>{item && !b?.use && <option value="">Manter o cadastro anterior</option>}{purposes.filter(([v])=>resale || !hasResale(v) || v===b?.use).map(([v,label])=><option key={v} value={v}>{label}</option>)}</select></label>
+      {salePriceVisible && <label>Preço de revenda<input inputMode="decimal" name="price" defaultValue={decimal(b?.price ?? 0)}/></label>}
       <label className="wide">Observações (opcional)<textarea rows={2} name="notes" maxLength={1000} defaultValue={b?.notes}/></label>
     </div></section>}
 

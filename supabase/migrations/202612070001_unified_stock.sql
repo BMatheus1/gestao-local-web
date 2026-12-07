@@ -15,7 +15,8 @@ begin
   ) then raise exception 'Este produto está indisponível para a operação.'; end if;
   return new;
 end $$;
-create trigger gl_check_active_stock before insert on public.gl_receipt
+-- Package sessions finish consuming materials after their initial receipt; the final revision also validates the moves.
+create trigger gl_check_active_stock before insert or update of revision on public.gl_receipt
 for each row execute function gl_private.check_active_stock();
 
 create function public.gl_stock(w uuid, op uuid, cmd jsonb) returns bigint
@@ -59,7 +60,8 @@ begin
     if coalesce(length(item_name),0) not between 1 and 120 or coalesce(length(unit_name),0) not between 1 and 16
        or length(coalesce(cmd->>'category',''))>80 or length(coalesce(cmd->>'brand',''))>100 or length(coalesce(cmd->>'notes',''))>1000
        or minimum_qty not between 0 and 1000000000 or price not between 0 and 1000000000000
-       or coalesce(item_use,'') not in ('Revenda','Consumo interno','Uso misto','Equipamento')
+       or (coalesce(item_use,'') not in ('Revenda','Consumo interno','Uso misto','Equipamento') and
+           not (a='stockEdit' and nullif(stock.body->>'use','') is null and coalesce(item_use,'')=''))
        or (coalesce((cmd->>'disposable')::boolean,false) and item_use<>'Consumo interno')
     then raise exception 'Revise a identificação do produto'; end if;
     if a='stockEdit' and unit_name<>coalesce(stock.body->>'unit','un') and
@@ -68,12 +70,14 @@ begin
         ((collection='moves' and body->>'item'=k) or (collection='names' and body#>'{pricing,recipe}' @> jsonb_build_array(jsonb_build_object('item',k))))))
     then raise exception 'A unidade está vinculada ao estoque ou a uma ficha técnica'; end if;
     if a='stockEdit' and item_use in ('Equipamento','Revenda') and exists (
-      select 1 from public.gl_record where workspace=w and collection='names' and body->>'state' is distinct from 'archived'
+      select 1 from public.gl_record where workspace=w and collection='names' and body->>'kind'='service' and body->>'state' is distinct from 'archived'
       and body#>'{pricing,recipe}' @> jsonb_build_array(jsonb_build_object('item',k)))
     then raise exception 'Retire o material das fichas técnicas antes de alterar sua finalidade'; end if;
     next_body=next_body||jsonb_build_object('name',item_name,'category',trim(coalesce(cmd->>'category','')),
       'unit',unit_name,'use',item_use,'brand',trim(coalesce(cmd->>'brand','')),'minimum',minimum_qty,
-      'price',price,'disposable',coalesce((cmd->>'disposable')::boolean,false),'stockManaged',true,'notes',trim(coalesce(cmd->>'notes','')));
+      'price',price,'disposable',coalesce((cmd->>'disposable')::boolean,false),'notes',trim(coalesce(cmd->>'notes','')));
+    if a='stockCreate' then next_body=next_body||jsonb_build_object('stockManaged',true); end if;
+    if coalesce(item_use,'')='' then next_body=next_body-'use'; end if;
     perform gl_private.write_record(w,'items',k,next_body);
   end if;
   if a in ('stockCreate','stockRestock','stockWithdraw') then
@@ -109,6 +113,9 @@ begin
         'date',d,'source',a,'reason',reason));
     end if;
   elsif a='stockDelete' then
+    if exists(select 1 from public.gl_record where workspace=w and collection='names' and body->>'kind'='service'
+      and body->>'state' is distinct from 'archived' and body#>'{pricing,recipe}' @> jsonb_build_array(jsonb_build_object('item',k)))
+    then raise exception 'Substitua ou remova o material nas fichas técnicas ativas antes de excluir o cadastro'; end if;
     perform gl_private.write_record(w,'items',k,next_body||jsonb_build_object('state','archived'));
   end if;
   rev=gl_private.write_record(w,'audit',op::text,jsonb_build_object('action',a,'origin',k,'date',d,'at',clock_timestamp(),'member',auth.uid()));

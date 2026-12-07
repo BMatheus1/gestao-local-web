@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Boxes, Coins, History, ListFilter, MoreHorizontal, Package, PackageMinus, PackagePlus, PackageX, Pencil, Plus, Search, TriangleAlert } from "lucide-react";
 import { ConfirmAction } from "./components/ConfirmAction";
 import WorkPanel from "./components/WorkPanel";
@@ -64,6 +64,7 @@ export default function CloudStock({records, catalog, segment, editable, day, se
     <label>Situação<select value={state} onChange={e=>setState(e.target.value)}><option value="">Todas as situações</option>
     {["Disponível","Estoque baixo","Sem estoque"].map(s=><option key={s}>{s}</option>)}</select></label></>;
   const selected=panel?.item;
+  const linkedServices=selected ? records.filter(r=>r.collection==="names" && r.body?.kind==="service" && r.body.state!=="archived" && r.body.pricing?.recipe?.some(line=>line.item===selected.id)) : [];
   const archiveInfo=selected?.body?.quantity ? " O saldo físico de "+qty(selected.body.quantity)+" "+(selected.body.unit??"un")+" e o valor de "+money(selected.body.value??0)+" continuarão registrados." : "";
   return <>
     {editable && <div className="operation-toolbar"><button className="overview-primary" onClick={()=>setPanel({operation:"stockCreate"})}><Plus size={17}/>Novo produto ou material</button></div>}
@@ -100,8 +101,11 @@ export default function CloudStock({records, catalog, segment, editable, day, se
           <button className="secondary" onClick={()=>setPanel({operation:"stockRestock",item:selected})}><PackagePlus size={16}/>Repor estoque</button>
           <button className="secondary" onClick={()=>setPanel({operation:"stockWithdraw",item:selected})}><PackageMinus size={16}/>Registrar saída</button></>}
           <button className="secondary" onClick={()=>setPanel({operation:"history",item:selected})}><History size={16}/>Consultar histórico</button>
-          {editable && <ConfirmAction title="Excluir cadastro" triggerLabel="Excluir cadastro" description={"Este produto sairá das listas e dos seletores. As movimentações, compras e vendas vinculadas continuarão no histórico."+archiveInfo}
-            action={async()=>{await queue({action:"stockDelete",target:selected.id,expected:selected.revision});close();}}/>}
+          {editable && (linkedServices.length ? <details>
+            <summary>Excluir cadastro</summary><p>Substitua ou remova o material nas fichas técnicas abaixo antes de excluir o cadastro.</p>
+            <ul>{sortedBy(linkedServices,r=>r.body?.name??"").map(r=><li key={r.id}><Link to={"/servicos?ficha="+encodeURIComponent(r.id)}>{r.body?.name}</Link></li>)}</ul>
+          </details> : <ConfirmAction title="Excluir cadastro" triggerLabel="Excluir cadastro" description={"Este produto sairá das listas e dos seletores. As movimentações, compras e vendas vinculadas continuarão no histórico."+archiveInfo}
+            action={async()=>{await queue({action:"stockDelete",target:selected.id,expected:selected.revision});close();}}/>)}
         </div>:
         panel.operation!=="actions" && <StockForm operation={panel.operation} item={selected} records={records} catalog={catalog} segment={segment} resale={resale} day={day} send={queue} close={close}/>}
     </WorkPanel>}

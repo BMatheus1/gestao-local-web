@@ -11,6 +11,7 @@ export async function reviewStock(page, base, shots) {
   };
   const addName=async n=>{
     await page.getByRole("button",{name:"Novo produto ou material"}).click();
+    if(n===name) await capture("estoque-novo-1366");
     await open().getByLabel("Nome do produto ou material").fill(n);
     await open().getByLabel("Categoria",{exact:true}).fill("Cuidados faciais");
     await open().getByLabel("Quantidade disponível").fill("10");
@@ -24,6 +25,7 @@ export async function reviewStock(page, base, shots) {
   await capture("estoque-cadastro-1366");
   await open().getByRole("button",{name:"Salvar produto"}).click();
   await expect(row(name)).toContainText("150,00",{timeout:15000});
+  await capture("estoque-inicial-1366");
   await addName(bought);
   await open().getByLabel("Registrar também como despesa").check();
   await open().getByLabel("Situação do pagamento").selectOption("paid");
@@ -35,6 +37,7 @@ export async function reviewStock(page, base, shots) {
   await expect(row(bought)).toBeVisible({timeout:15000});
   await page.goto(base+"/financeiro?visao=pagar");
   await expect(page.locator(".ledger-row").filter({hasText:bought})).toBeVisible({timeout:15000});
+  await capture("estoque-compra-confirmada-1366");
   await page.goto(base+"/estoque");
   await page.setViewportSize({width:390,height:844});
   await row(name).getByRole("button",{name:"Repor estoque"}).click();
@@ -50,7 +53,7 @@ export async function reviewStock(page, base, shots) {
   await open().getByLabel("Motivo da saída").fill("Uso no estúdio");
   await open().getByRole("button",{name:"Confirmar saída"}).click();
   await expect(row(name)).toContainText("208,00",{timeout:15000});
-  for(const [width,height] of [[320,568],[360,800],[390,844],[430,932],[768,900],[1024,768],[1366,768],[1440,900],[1920,1080]]){
+  for(const [width,height] of [[320,568],[360,800],[390,844],[430,932],[768,900],[844,390],[1024,768],[1366,768],[1440,900],[1920,1080]]){
     await page.setViewportSize({width,height});
     await page.evaluate(()=>scrollTo(0,0));
     const clipped=await row(name).locator("button, dt, dd").evaluateAll(elements=>elements.filter(el=>el.scrollWidth>el.clientWidth+1).map(el=>el.textContent));
@@ -68,6 +71,7 @@ export async function reviewStock(page, base, shots) {
   await row(name).getByRole("button",{name:"Ações de "+name}).click();
   await open().getByRole("button",{name:"Excluir cadastro"}).click();
   await expect(open()).toContainText("208,00");
+  await capture("estoque-confirmacao-exclusao-390");
   await open().getByRole("button",{name:"Confirmar exclusão"}).click();
   await expect(row(name)).toHaveCount(0,{timeout:15000});
   await page.locator("summary").filter({hasText:"Histórico de movimentações"}).click();

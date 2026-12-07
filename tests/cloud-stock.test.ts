@@ -103,6 +103,43 @@ it("bloqueia carrinhos antigos e vendas de materiais ou equipamentos sem baixar 
   expect((await row("items",target)).body).toMatchObject({quantity:10000,value:15000});
   expect(await related("moves",target)).toHaveLength(1);
 });
+it("mantém a classificação, preço e elegibilidade de mercadorias antigas ao editar o nome",async()=>{
+  const target=id();
+  await db.query("select gl_finance($1,$2,$3)",[w,id(),JSON.stringify({action:"item",target,name:"Mercadoria anterior",amount:800,date:day})]);
+  await stock({...create(target),action:"stockEdit",expected:(await row("items",target)).revision,name:"Mercadoria revisada",use:"",price:800});
+  const old=await row("items",target);
+  expect(old.body).toMatchObject({price:800,name:"Mercadoria revisada"});
+  expect(old.body).not.toHaveProperty("stockManaged");
+  expect(old.body).not.toHaveProperty("use");
+  await stock({action:"stockRestock",target,expected:old.revision,quantity:2000,cost:700,date:day});
+  await db.query("select gl_finance($1,$2,$3)",[w,id(),JSON.stringify({action:"sell",target,quantity:1000,date:day,paid:0})]);
+  expect((await row("items",target)).body.quantity).toBe(1000);
+});
+
+it("exige a troca na ficha técnica e reverte toda conclusão de pacote com material excluído",async()=>{
+  const target=id(),service=id(),booking=id(),contract=id();
+  await stock(create(target));
+  const recipe={recipe:[{item:target,quantity:1000}]};
+  async function fixture(collection:string,key:string,body:Record<string,unknown>){
+    await db.exec("reset role");
+    try { await db.query("select gl_private.write_record($1,$2,$3,$4)",[w,collection,key,JSON.stringify(body)]); }
+    finally { await db.exec("set role authenticated"); }
+  }
+  await fixture("names",service,{kind:"service",name:"Limpeza",pricing:recipe});
+  const deletion={action:"stockDelete",target,expected:(await row("items",target)).revision};
+  await expect(stock(deletion)).rejects.toThrow("fichas técnicas ativas");
+  await db.query("select gl_finance($1,$2,$3)",[w,id(),JSON.stringify({action:"recipe",target:service,expected:(await row("names",service)).revision,lines:[]})]);
+  await stock(deletion);
+  // A historical package can reference a snapshot or a recipe restored from a previous release.
+  await fixture("names",service,{kind:"service",name:"Limpeza",pricing:recipe});
+  await fixture("sales",contract,{contract:{type:"package",together:false,lines:[{item:service,quantity:1}]}});
+  await fixture("bookings",booking,{service,contractId:contract,status:"Confirmado",amount:0,paid:0,start:day+"T10:00",duration:30});
+  const op=id(),complete={action:"status",target:booking,collection:"bookings",expected:(await row("bookings",booking)).revision,status:"Concluído",date:day};
+  await expect(db.query("select gl_finance($1,$2,$3)",[w,op,JSON.stringify(complete)])).rejects.toThrow("Este produto está indisponível para a operação");
+  expect((await row("bookings",booking)).body.status).toBe("Confirmado");
+  expect((await row("items",target)).body).toMatchObject({state:"archived",quantity:10000,value:15000});
+  expect(await related("moves",target)).toHaveLength(1);
+});
 it("isola o estoque por estabelecimento e bloqueia leitores",async()=>{
   await login(reader);
   try { await expect(stock(create())).rejects.toThrow("Acesso negado"); }
