@@ -1,3 +1,4 @@
+import { sortedNames } from "./sorting";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Clock3, Plus, X } from "lucide-react";
 import {
@@ -161,13 +162,13 @@ export default function HoursEditor({
             />
           </label>
           <datalist id="hours-zones">
-            {[
+            {sortedNames([
               "America/Sao_Paulo",
               "America/Manaus",
               "America/Rio_Branco",
               "America/Noronha",
               "Europe/Lisbon",
-            ].map((z) => (
+            ]).map((z) => (
               <option key={z}>{z}</option>
             ))}
           </datalist>

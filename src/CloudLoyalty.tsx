@@ -209,11 +209,11 @@ export default function CloudLoyalty({ records, owner, send, client }: Props) {
               value={model}
               onChange={(e) => choose(e.target.value as typeof model)}
             >
-              <option value="visits">
-                Uma visita por atendimento concluído
-              </option>
-              <option value="spend">Pontos por valor recebido</option>
-              <option value="service">Pontos por serviço concluído</option>
+              {sortedBy([
+                ["visits","Uma visita por atendimento concluído"],
+                ["spend","Pontos por valor recebido"],
+                ["service","Pontos por serviço concluído"],
+              ], entry => entry[1]).map(([value,label]) => <option key={value} value={value}>{label}</option>)}
             </select>
           </label>
           {model === "spend" && (
@@ -306,10 +306,10 @@ export default function CloudLoyalty({ records, owner, send, client }: Props) {
           <label>
             Tipo de benefício
             <select name="rewardType" defaultValue={b?.rewardType ?? "custom"}>
-              <option value="fixed">Desconto fixo</option>
-              <option value="percent">Desconto percentual</option>
-              <option value="service">Serviço cortesia</option>
-              <option value="custom">Personalizado</option>
+              {sortedBy([
+                ["fixed","Desconto fixo"], ["percent","Desconto percentual"],
+                ["service","Serviço cortesia"], ["custom","Personalizado"],
+              ], entry => entry[1]).map(([value,label]) => <option key={value} value={value}>{label}</option>)}
             </select>
           </label>
           <label>

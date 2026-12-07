@@ -1,3 +1,4 @@
+import { sortedNames } from "./sorting";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 import { money, today } from "./domain";
@@ -206,7 +207,7 @@ export default function CustomerProfile({
               }}
             >
               <option value="">Escolher mensagem</option>
-              {Object.keys(templates).map((t) => (
+              {sortedNames(Object.keys(templates)).map((t) => (
                 <option key={t}>{t}</option>
               ))}
             </select>

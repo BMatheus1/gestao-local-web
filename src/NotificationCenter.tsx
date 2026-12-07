@@ -1,3 +1,4 @@
+import { sortedBy } from "./sorting";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Bell,
@@ -21,6 +22,7 @@ import {
   type Preferences,
   type Category,
 } from "./notifications";
+const sortedCategories = sortedBy(categories, category => category);
 const icons = {
   Agenda: CalendarDays,
   Clientes: Users,
@@ -115,7 +117,7 @@ export default function NotificationCenter({
     return (
       <section className="commercial-panel">
         <p>Os lembretes aparecem enquanto o aplicativo está aberto.</p>
-        {categories.map((c) => (
+        {sortedCategories.map((c) => (
           <label className="switch-line" key={c}>
             <input
               type="checkbox"
@@ -244,7 +246,7 @@ export default function NotificationCenter({
               onChange={(e) => choose(e.target.value as Category)}
             >
               <option value="">Categorias</option>
-              {categories.map((c) => (
+              {sortedCategories.map((c) => (
                 <option key={c}>{c}</option>
               ))}
             </select>

@@ -388,8 +388,8 @@ export default function CloudOffers({
             <label>
               Tipo de desconto
               <select value={mode} onChange={(e) => setMode(e.target.value)}>
-                <option value="fixed">Valor em reais</option>
-                <option value="percent">Percentual</option>
+                {sortedBy([["fixed","Valor em reais"],["percent","Percentual"]], entry => entry[1])
+                  .map(([value,label]) => <option key={value} value={value}>{label}</option>)}
               </select>
             </label>
             <label>

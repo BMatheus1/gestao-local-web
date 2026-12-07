@@ -1,3 +1,4 @@
+import { sortedBy } from "./sorting";
 import Preparation from "./Preparation";
 import BrandMark from "./components/BrandMark";
 import { Eye, EyeOff, LogOut } from "lucide-react";
@@ -281,7 +282,7 @@ export default function CloudApp() {
         <select aria-label="Estabelecimento" value={scope} onChange={(e) => select(e.target.value)}>
           <option value="">Selecionar</option>
           {verified === authScope &&
-            members.map((m) => (
+            sortedBy(members, member => member.gl_workspace.name).map((m) => (
               <option key={m.workspace} value={m.workspace}>
                 {m.gl_workspace.name}
               </option>

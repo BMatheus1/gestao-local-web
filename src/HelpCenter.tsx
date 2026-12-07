@@ -1,3 +1,4 @@
+import { sortedBy, sortedNames } from "./sorting";
 import { useState } from "react";
 import {
   BookOpen,
@@ -162,7 +163,7 @@ export default function HelpCenter({
       pendentes: pending,
       pwa: navigator.serviceWorker?.controller ? "ativa" : "sem controle ativo",
     };
-  const list = answers.filter(
+  const list = sortedBy(answers, ([, question]) => question).filter(
     ([t, a, b]) =>
       (!topic || topic === t) && normalize(t + a + b).includes(normalize(q)),
   );
@@ -191,7 +192,7 @@ export default function HelpCenter({
               Assunto
               <select value={topic} onChange={(e) => filter(e.target.value)}>
                 <option value="">Todos os assuntos</option>
-                {[...new Set(answers.map((a) => a[0]))].map((t) => (
+                {sortedNames([...new Set(answers.map(([subject]) => subject))]).map((t) => (
                   <option key={t}>{t}</option>
                 ))}
               </select>
